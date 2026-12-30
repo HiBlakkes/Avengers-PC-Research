@@ -55,15 +55,16 @@ Everything needed to understand and verify these formats against a copy of `aven
 
 - `avengers.exe` used for this research: Steam build, version 2.8.2, AppID 997070, 64-bit Windows executable (also run through Proton on Linux).
 - Game data live in the game root as `.tiger` files with sibling `.nfo` descriptors.
+- **Vanilla PC hero DRM census:** each of the 12 shipped hero DRMs holds `18.8k–25.1k` sections. Roughly **17,030 sections appear in every hero** (shared player base); hero-specific sections range from `973` (Kate Bishop) to `5,418` (Hulk), mostly animations (`type 2`) and DTPs (`type 7`).
 - Known archive/package ids:
 
-| Package / archive id | Content |
-|---|---|
-| 1 | Base game (`bigfile`) |
-| 10 | Update 1 (`bigfile.update1`) |
-| 11 | Update 2 (final PC update, `bigfile.update2`) |
-| 20 | Spider-Man PS4→PC port archive example (`bigfile._mod.ps4_spiderman.000.000`) |
-| ≥12 | Custom/mod archive range; the engine applies special gating to outfits/meshes from these IDs (see §12) |
+| Package / archive id | Status | Content |
+|---|---|---|
+| `1` | Stock PC | Base game (`bigfile`) |
+| `10` | Stock PC | Update 1 (`bigfile.update1`) |
+| `11` | Stock PC | Update 2 (final PC update, `bigfile.update2`) |
+| `≥12` | Mod range | Custom/mod archives; engine applies outfit/mesh gating to these IDs (see §12) |
+| `20` | Unofficial mod | Spider-Man PS4→PC port mod archive (`bigfile._mod.ps4_spiderman.000.000`; **not** shipped in vanilla PC) |
 
 ### 2.2 PS4 build (source for the port)
 
@@ -130,7 +131,7 @@ Key facts:
 
  `name bap <id> package <n> chunk <n> version <n> required <0|1> bigfile <0|1> dlcindex <n> mount <0|1> unmount <0|1>`
 
- Example (Spider-Man port):
+ Example (from the unofficial Spider-Man PS4→PC port mod):
 
  ```
  _mod.ps4_spiderman bap 1737051083 package 20 chunk 0 version 8 required 1 bigfile 1 dlcindex 20 mount 0 unmount 1
@@ -203,7 +204,7 @@ Notes:
 
 - Names are **not stored** in the record table. Only the FNV-1a-64 hash of the lowercase path. To find a file by name, hash the lowercase path and look it up.
 - Records are sorted by hash, not by name. Lookups use binary search or a dictionary.
-- A record can be a DRM manifest (e.g. `pcx64-w\spiderman.drm`) or a raw stream. Which one it is comes from context/name, not from the directory entry.
+- A record can be a DRM manifest (e.g. `pcx64-w\ironman.drm`) or a raw stream. Which one it is comes from context/name, not from the directory entry.
 - The engine reads the record table, builds a name-hash lookup, and mounts manifests lazily or by request.
 
 ### 6.4 Sizes, parts, and streams
@@ -241,7 +242,7 @@ Stock archive data is encrypted in **0x800-byte sectors** (2048 bytes). The encr
 - Encrypted archives (stock) require every record/payload to start and end on 0x800-byte sector boundaries, with padding inside the archive. Offsets in the TIGER table reflect the real file offsets.
 - Because sector decryption depends on absolute offset, an archive rewriter that inserts bytes must re-encrypt all shifted sectors (or only edit within fixed-size slots).
 - For mod archives (plaintext), no sector cipher applies. That is the main reason mods are shipped as separate archives rather than patched stock ones.
-- The Spider-Man port archive 20 is plaintext and uses the `_mod.` naming and `custom steamID:997070` gating instead of encryption.
+- Mod archives (e.g. the unofficial Spider-Man PS4→PC port mod, archive `20`) are plaintext and use `_mod.` naming plus `custom steamID:997070` gating instead of encryption.
 
 ### 7.4 Raw vs encrypted identification
 
@@ -465,7 +466,7 @@ These constraints determine whether a modified archive loads cleanly, crashes on
 3. Never add a `license` line. Use `custom steamID:997070`.
 4. `required 1` first, ascending versions, highest version at mount index 0.
 5. Mod archives are plaintext; stock archives are sector-encrypted. Do not write stock-format encrypted sectors into a mod archive (or vice versa).
-6. Manifest (`.drm`) record paths are inside the TIGER record table: hash the lowercase path with FNV-1a-64. Keep the same DRM path (e.g. `pcx64-w\wasp.drm`) when replacing, or update references.
+6. Manifest (`.drm`) record paths are inside the TIGER record table: hash the lowercase path with FNV-1a-64. Keep the same DRM path (e.g. `pcx64-w\ironman.drm`, or a new path such as `pcx64-w\myhero.drm` for a custom mod) when replacing, or update references.
 7. Every multi-block CDRM resource blob obeys: data, pad to 16 bytes, 16-byte `NEXT` tag, ascending `decomp_offset`. Never append raw bytes without updating the manifest location and TIGER directory row.
 8. DRM identity `size` must match payload; DRM location + `ref_size` must match reloc size. Validate after edits.
 9. Manifest dependency/order: shader libs before materials; any referenced resource listed in the same manifest or a declared dependency; external reference locations point at the correct archive (PC location for PC resources).
@@ -514,7 +515,7 @@ b = (b - 0x7B) & 0xFF     // FUN_14172db80
 - **Encode** (plaintext → stored) applies the exact inverse in reverse order: `+0x7B`, `^0x1F`, `+0x7D`, `rotate_left(b, 3)`, `-0x21`, `^0xC9` (mod 256). Include the encoded NUL terminator (`0x00` → `0x27`).
 - **Note:** earlier summaries mistakenly wrote `- 0x21` at step 2; `FUN_14172dba0` adds `0x21`. Verified against shipped English strings (`521` = `Iron Man`, `522` = `Hulk`, `526` = `Black Widow`).
 - A `type 17` section holds **16 language slots** (English = index 0 and copy at 10; see §23). `globallocalization.drm` also carries the **key map** in DTP `7:91385`: 2,173 entries plus 82 remap pairs.
-- Custom heroes add new string sections with unused IDs (stock stays below 60,000; Wasp uses base 62500) and `0xFFFFFFFF` neutral locale mask (or per-locale entries).
+- Custom-hero mods add new string sections with unused IDs (stock stays below `60,000`; for example, the Wasp custom mod uses base `62500`) and `0xFFFFFFFF` neutral locale mask (or per-locale entries).
 
 ### 13.2 Save/profile encryption
 
@@ -646,15 +647,27 @@ Additional slot-6 fixups start at `0xF8 + 2*k` for the bone-ID array entries.
 - **Route 1 (batch, `+0xB3 != 0`):** `FUN_1412266a0` → `FUN_1412119f0` (or alternate `FUN_1412102b0`, selected by `DAT_14347ad12`).
   - Each track has 2 groups (+1 if `+0xB2 != 0`). Parallel bitsets at `+0xb8` and `+0xc0` (MSB-first in little-endian `u32`s) yield a 2-bit code per group: `2` = default, `1` = constant triplet at `+0xc8`, `0` = dynamic group.
   - Sample `i` uses block `i >> 4` and lane `i & 15`. Block start = `(+0xe0) + 4 * sum(u16_at_+0xd8[0..block-1])`.
-  - Within a block of `D` dynamic groups: `ceil(4D/32)` words of 4-bit width codes (table `DAT_142a511c8`), `ceil(48D/32)` words of parameters, then packed samples. Code `0` reads 3 `u16`s scaled by `1/65535`; nonzero codes use byte pairs `(offset + int * factor[code] * span) / 255` mapped via base + multiplier triplets in `+0xd0` (6 floats per dynamic group). Note: the writer/initializer for `factor` table `DAT_1432267c0` is still OPEN.
+  - Within a block of `D` dynamic groups: `ceil(4D/32)` words of 4-bit width codes (table `DAT_142a511c8`), `ceil(48D/32)` words of parameters, then packed samples. Code `0` reads 3 `u16`s scaled by `1/65535` (without advancing the bit cursor); nonzero code `k` uses `factor[k] = float32(1 / (2^width[k] - 1))` (initialized by the loop at `0x141023180`), computing `int * factor[k] * (span / 255) + (offset / 255)` mapped via base + multiplier triplets in `+0xd0` (6 floats per dynamic group). All 895 surveyed blocks have four zero words past the rounded payload; advance by directory lengths.
 - **Extra scalar channels (route 1):** `+0x3a` (`+0x88/+0x90`, filters `|v| >= 2^-23`) and `+0x3c` (`+0xa0/+0xa8`, unfiltered) feed `FUN_141226bc0`/`FUN_1411f7490` and `FUN_141226f20`/`FUN_1411f75d0`.
-- **Live-verified behavior:** clips cloned or synthesized in batch format play in-game (e.g. live test 2J replayed Widow kick `15513`; see §46.5).
+- **Live-verified behavior (mod test):** clips cloned or synthesized in batch format play in-game (e.g. custom-hero mod test 2J replayed Black Widow kick `15513`; see §46.5).
 
 ### 15.4 Runtime clip lookup
 
 - `DAT_1432b58f0[clip_id]` holds the loaded clip pointer (set by `FUN_1412f7440` when the type-2 clip loads).
 - `FUN_1412f7560` initialises AnimLib entries: `entry[+4] = entry[0]` only if the clip is already resident (`DAT_1433e0b60[clip_id] != 0`), otherwise `-1`. **This is a one-shot at bank init.** All clips a bank needs must be loaded in the same DRM before the bank initialises, or the entry stays `-1` forever (freezing the hero in a pose).
 - The clip's resolved bank entry then points at `DAT_1432b58f0[clip_id]` via `FUN_14122daa0` → `FUN_14122cc80`.
+
+### 15.5 Timing, pose-to-skeleton, masks, and fallback vectors
+
+**FACT** (executable disassembly and shipped bytes):
+
+- **Nominal animation time:** `FUN_14171de80` stores simulation delta in `1/30`-second units; `FUN_141231e60` budgets `100` ticks per unit × `+0x4a8`. At unit multipliers, frame cadence is `3000 / step` Hz and nominal duration is `N × step / 3000` seconds (seeking, trims, graph and fragment speeds alter playback).
+- **Animation event intervals:** bank row `+0x08` points to a descriptor with a list pointer at `+0x08`. `FUN_14168f2f0` reads `{u16 flags, i16 timestamp}` advancing `8 + alignUp(4 × high_nibble, 8)` until `0xFFFF`. Ordinary timestamps match `[start × 0.01, end × 0.01)`; clip `+0x58` indices match `(start / step, end / step]`.
+- **Bank record dispatch & receivers:** callback `141228c00` forwards code `4` to `FUN_1416b1020` (header bits `0–1` handler, `4–9` owner filter, `10–11` event group). Route-2 opcodes `4`/`5` use `+0x03` mode and `+0x08` name ptr; opcode `4` falls back to `evFragmentToActionGraph`. `AGMessageReceiveNode` (`0x208`) reads its event ID from `config + 0x38`.
+- **Pose to skeleton & trailing bones:** `FUN_141220ce0` → `FUN_141234300` builds `0x40`-byte pose rows at header `+0x50`; `FUN_141221180` writes matrices at context `+0x3a8`. Runtime `+0xec` holds the allocated full bone count while **`+0xfc`** holds the animated loop count (`skeleton +0x08`). Trailing bones beyond `+0xfc` (up to `217` on large rigs) are initialized by `FUN_1416abca0` but never targeted by the animated loop.
+- **Masks & overlays:** `animated +0x18/+0x20` holds `0x40`-byte mask records (slot `+0x0c`; inclusive bone ranges at `+0x10/+0x18` mapped through `skeleton +0x90`). `OverlayPose` (`node +0x20`): word `+0x00` mode, byte `+0x18` angle wrap (`HostedOverlay` byte `+0x01`). `BoneSet` property `+0x04` feeds port 2 (`255` = default).
+- **Missing tracks & fallback vectors:** `ObjectZoneSharedData +0x50` stores one `vec4` fallback per pose row copied from bone `+0x00` via `+0x88`. Mapped all-default route-1 tracks contribute zero rotation, fallback translation, and unit scale; unmapped tracks require the fallback flag.
+- **Blend callback results:** `FUN_141239740` returns the primary handler result (or zero) and discards optional handler results.
 
 ## 16. Texture and render resources (`type 5`)
 
@@ -758,7 +771,7 @@ Earlier notes claimed a proven chain `7:19 → 7:113 → 7:13 → type 6 FSB5 �
 - The material has external references to: shader libraries (`type 9`), textures (`type 5`), and sometimes other helpers. All must be declared in the same DRM. The DRM section list must put shader libraries **before** the material.
 - Some materials carry a PCD/UI tail used by UI-only material variants.
 - **Material slot mapping for copies:** when cloning a suit, the material-index mapping from the template must match one-to-one (e.g. Iron Man MarkIVIconic has 21 material slots while Kate Bishop's suit has 24). A slot-count mismatch between template and body fails binding.
-- A known bug in the classic Spider-Man body port: the material slot limit truncates extra slots on the classic body. Check slot count when reusing a body.
+- Unofficial port note: in the classic Spider-Man PS4→PC body port mod, the material slot limit truncated extra slots. Check material slot count when reusing any body mesh.
 
 ## 20. Object, model, DNADB, and type 13 (`types 11–13`)
 
@@ -808,7 +821,7 @@ Nesh layout (header copied to object `+0x20`, so header offset X = object offset
 - A zone DRM (`zonelist.ids` maps zone ids to DRM file names) contains a type-14 **ZoneSection** whose id equals the zone id.
 - The zone section lists zone objects (`zp_*`, `wp_*`, `pr_*`, `hero_*`, hubs, etc.). In the hero chain: `variant +0x08` is a u16 zone id → `ids\zonelist.ids` → `<zone>.drm` → type-14 ZoneSection → hub (`7:<hub id>`, subtype 114) → components.
 - Zone object descriptors are DTP **subtype 103** records inside the zone data. They declare objects such as `wp_spiderman_animated_web_right` or `pr_ironman_rocket`.
-- Port lesson: the PS4 port put zone descriptors into archive 20 for two web DRMs (`14:21224`, `14:21225`). Removing them did not fix the `World::AcquireEntity(21224, true)` crash; no payload in the archive referenced those type-14 ids. The crash came from the hero/world data requesting an entity whose registry entry was absent; a null-entity guard at `0x13B74C0` avoids the crash (see §47).
+- Unofficial port mod lesson: the PS4→PC Spider-Man port mod (archive `20`) added zone descriptors for two web DRMs (`14:21224`, `14:21225`). Removing them did not fix the `World::AcquireEntity(21224, true)` crash; no payload referenced those type-14 IDs. The crash came from a missing entity registry entry; a null-entity guard at `0x13B74C0` avoids it (see §47).
 
 ### 21.2 Type 16 Biome
 
@@ -868,23 +881,41 @@ Observed layout facts for `7:19` lists:
 - The list's entries are consumed at runtime by the animation event dispatcher; type-0 events with flags `0x50/0x54/0x58` hold a `7:113` id at `+0x0C` (see §17.2; the route from there to type-6 banks is OPEN).
 - Full per-type payload layouts beyond types 0, 1, 2, 5 and the 32-byte sound header remain **OPEN**.
 
-### 24.2 `7:32` FX data
+### 24.2 `7:32` particle FX data
 
-**FACT (partial)** (executable and shipped-data evidence, with items still open).
+**FACT (partial)** (executable disassembly, shipped bytes, and offline round-trips).
 
-- DTP subtype 32 is a particle/FX asset: an array of **emitters** with a **160-byte stride**, each with modules/curves, plus a **colour LUT of 31 BGRA entries** at offset **124** of the curve block.
-- FX are referenced through the `fxeventhandler` component (key `0xbac5a9aa`) and `fxtarget` (key `0xd405b931`). The handler tables: events **0x30** bytes each, handlers **0x28**, triggers **0x38**, conditions **0x18**.
-- `MeleeMove` record `+0x24` is the move's FX key, looked up in the handler map. Opcode-1 timeline entries in FX context use a key to trigger FX; projectiles carry an FX id at `+0x4C`.
-- `FUN_141576bf0` is the FX play entry (`FXFXAPlay`).
-- FX event names map through `prefixed_id("FxEvent", name)`: 15 named events and 80 unnamed in the current FX namespace census.
-- Restyling FX safely requires hue/saturation edits over **private** copies of the FX/projectile objects so stock heroes do not change.
-- FX particle objects live in zone data (`fx_*` objects); `ActionGraph` (subtype 40) nodes drive FX behavior (e.g. `AGInstanceSetUniformScale`, node type 409). **732** ActionGraph node types have been catalogued across the shipped packages (326 graphs, 52,138 nodes across 23 sampled packages).
+- **Container & emitter array:** DTP subtype `32` (`7:32`) holds a relocation prefix followed by the body. Body `+0x02` is the `u16` emitter count (typically `1–200`), and `+0x08` is a relocated pointer to the emitter record array, stride **`0xA0` (160 bytes)**.
+- **Emitter module slots:** each 8-byte slot inside an emitter record points to a fixed-size module block:
+
+| Slot offset | Size (B) | Role |
+|---:|---:|---|
+| `+0` | `24` | module |
+| `+8` | `32` | module |
+| **`+16` (`0x10`)** | `56` | **Colour** (links to external colour-curve block) |
+| **`+40` (`0x28`)** | `640` | **Main** |
+| `+48` (`0x30`) | `120` | module |
+| `+56` (`0x38`) | `40` | module |
+| **`+64` (`0x40`)** | `112` | **Size** |
+| **`+72` (`0x48`)** | `40` | **Physics** |
+| `+80` (`0x50`) | `56` | module |
+| `+88` (`0x58`) | `112` | module |
+| `+96` (`0x60`) | `48` | module |
+| `+104` (`0x68`) | `56` | module |
+| `+112` (`0x70`) | `56` | module |
+| **`+120` (`0x78`)** | `56` | **Velocity** |
+| `+128` (`0x80`) | `80` | module |
+| `+152` (`0x98`) | `56` | module |
+
+- **Colour-over-life LUT:** the colour module (`+0x10`) points to an external curve block whose offset **`+0x7C` (124)** holds a **31-entry colour LUT**, 4 bytes per entry in **`B, G, R, A`** order (little-endian `0xAARRGGBB`). When recolouring, preserve alpha-over-life and check for **shared curve blocks** (one curve block can be referenced by multiple modules inside a `7:32` set; editing it affects all referencing modules).
+- **Safe cloning & remapping:** never recolour a shared stock `7:32` FX set in place. Clone it under a fresh ID, remap all `c1` (type-7), `c2` (type-7), and `c5` references inside both the cloned FX sets and local non-FX DTPs, and only modify bytes outside relocation slots so section sizes stay unchanged. *(Offline test note: a custom-mod recolour pass cloned 395 `7:32` sets → `106,616` emitters / `319,848` LUT refs, with `236` shared colour curves skipped to avoid leaking edits and `25` non-emitter sets left untouched.)*
+- **Connection to runtime:** `7:32` resources are started by `FUN_141576bf0` (`cdc::FXFXAPlay`), reached through `fxeventhandler` (`0xbac5a9aa`) and `fxtarget` (`0xd405b931`); see **§41** for the full dispatch path, timeline stream, ActionGraph nodes, and verified `FxEvent` names.
 
 ### 24.3 Cameras (`7:42`) and camera shakes (`7:43`)
 
 - `7:42` camera definitions (shot/follow/exploration/aim settings, FOV, offsets, damping) and `7:43` camera-shake definitions (amplitude, duration, frequency curves). Used by heroics, cinematic hits, and champion/heroic camera actions.
 - Live evidence: heroics trigger camera events by name, e.g. `Camera_Ironman_Heroic_Support_Start/Stop` (from the `7:19` event list referenced by the EMP bank entry `1060`), proved in live test 3E (§46).
-- Hero camera scaling hooks (runtime): `ExplorationCameraController` RVA `0x1A5B9C0`, `AimCameraController` `FUN_141A68BB0`; Giant Form scales camera distance (see §42).
+- Hero camera controllers (runtime): `ExplorationCameraController` RVA `0x1A5B9C0`, `AimCameraController` `FUN_141A68BB0` (used by scaling mods such as the Wasp mod's Giant Form; see §42).
 
 ## 25. Roster, damage, loot, and other DTP subtypes
 
@@ -961,7 +992,7 @@ Move selection (one move):
 Parallel paths:
 
 - **Damage:** MeleeMove `+0x3C` → `7:80` DamageInfo; consumed by `FUN_141a95730` and the timeline executor.
-- **FX:** MeleeMove `+0x24` FX key → `fxeventhandler` event/handler tables → FX particle `7:32` via ActionGraph `7:40` and zone `fx_*` objects. `7:19` event lists also trigger FX, sound, and camera.
+- **FX:** MeleeMove `+0x28` (`evMeleeTerrainHit` FX event ID; `+0x24` copied with timeline sharing) → `fxeventhandler` (`FUN_141f02de0`) → `cdc::FXFXAPlay` (`FUN_141576bf0`) → FX particle `7:32` (§24.2, §41). `7:19` event lists also trigger FX, sound, and camera.
 - **Weapons/projectiles:** timeline opcode 1 spawns a projectile; the weapon is chosen by socket selector from the hero's attachment data; the spawned object carries physical/projectile/projectileresponse components (§40).
 - **Meter/heroics:** `powermeter` rows, statecontrol definitions, and opcode `0x13` timeline events drive energy, heroics, and forms (§42).
 
@@ -970,7 +1001,7 @@ Parallel paths:
 **FACT** (executable and shipped-data evidence).
 
 - Location: DTP `7:1133877` (subtype 25) in `pcx64-w\globalplayablecharacterdata.drm` (primary section: Object 62, sub 30). The container is about 3.4 MB; the port measured 1,754,608 B for the PC body and 3,435,256 B for PS4 — confirm with the parser.
-- Body `+0x00` is a c0 pointer to the main struct: u32 flags, then `{ptr, u64 count}` arrays at `+0x08` (**roster, 13**), `+0x18` (1), `+0x28` (603), `+0x38` (8 skill categories), `+0x48` (31), `+0x58` (3).
+- Body `+0x00` is a c0 pointer to the main struct: u32 flags, then `{ptr, u64 count}` arrays at `+0x08` (**roster, 13**), `+0x18` (1), `+0x28` (`603 × 0x38`; no direct exe reader in Steam 2.8.2), `+0x38` (8 skill categories), `+0x48` (31), `+0x58` (3).
 - At runtime the executable keeps the main struct in **`DAT_144d96e18`**: `+0x08` record pointer, `+0x10` **u8 count**, stride **0x248**. Getters: `FUN_141ec6410` index→id, `FUN_141ec6450` id→index, `FUN_141ec64a0` id→record, `FUN_141ec6500` key4→record, `FUN_141e78ff0` default traits. 117 functions read it or its getters.
 - **Vanilla PC has 13 records of 0x248 bytes each**: 12 heroes plus Hulkbuster at index 6. `AV1_SpiderMan` is already record 10 in vanilla archive 11; the executable's licence table simply has no Spider-Man licence. Row 0's body starts at `+0x18` (the rows are not each 16-byte aligned; the row array's `REC + 8` tail block is 16-aligned — important when appending rows).
 
@@ -995,13 +1026,16 @@ Parallel paths:
 | +0x134 | u32 | Session value compared by `FUN_141d937b0` |
 | +0x170 / +0x178 | ptr / count | Variant entries, **0xB8 bytes** each; entry `+0x08` is a u16 zone id |
 | +0x188 / +0x190 | ptr / count | Unlock groups: 0x18-byte entries `{u32, ptr, u32 n}` → n × 0x30 conditions; type 6 carries a licence id at condition `+0x10` (Spider-Man has two) |
-| +0x1E0 / +0x1E8 | ptr / count | Default traits (0x30 bytes each, u8 count; `FUN_141e78ff0`) |
-| +0x1F0 / +0x1F8 | ptr / count | 0x118-byte entries (`FUN_141e78ff0`) |
+| +0x1A4 / +0x1A8 | count / ptr | Base stat entries (stride `0x28`): `FUN_141aee310` maps byte `+0x04` via `FUN_141ec69e0` into `globalcharacterstatdefines` (`7:1140222`, stride `0x70`, stat ID `+0x2C`) |
+| +0x1B0 / +0x1C0 | ptrs | `60 × 0x10` shared enhancement list / `50 × 0x10` placeholder list (no exe reader found in Steam 2.8.2) |
+| +0x1E0 / +0x1E8 | ptr / count | Default traits (`0x30` bytes each, `u8` count; `FUN_141e78ff0`) |
+| +0x1F0 / +0x1F8 | ptr / count | Skill categories (`0x118` bytes each; see §43.2) |
+| +0x210 / +0x218 | ptr / u32 | `3 × 0x20` heroic enhancement entries with skill-name pointers (no exe reader found across all 100,021 decompiled functions) |
 | +0x48, +0x70, +0x90, +0xB8, +0xD8, +0xE0, +0xE8, +0xF8 | ptrs | UI texture/string pointers (e.g. `scaleform\sharedtextures\Characters\Iron_Man`, `Character_IronMan`) |
 
 The **ownership mask** is not a record field: `FUN_141dae330` builds a **u64 bitmask indexed by record index** (owner `+0x340`), so at most 64 heroes can be distinguished by the HERO ROSTER screen. Licence ids use a case-insensitive Murmur3-x64-128-style hash with seed `len^8` over `"dlc"`, `":"`, and the licence name. Licence names come from `.nfo` `license` lines and must appear in the executable table at `PTR_s_bigfile_000_142ae6ff0` for an archive name-prefix match.
 
-### 28.2 Vanilla roster (archive 11) and the Spider-Man port delta
+### 28.2 Vanilla roster (archive 11) and the unofficial Spider-Man port delta
 
 | Index | Hero | Enum | Hero id | Requires licence / licence | +0x130 / +0x131 |
 |---:|---|---:|---|---|---|
@@ -1021,7 +1055,7 @@ The **ownership mask** is not a record field: `FUN_141dae330` builds a **u64 bit
 
 - **Spider-Man port = 14 bytes (byte diff of DTP 1133877, update2 archive 11 vs archive 20):** record 10 `+0x10C` `DLC_Hero_SpiderMan` → `DLC_Hero_KateBishop`; `+0x130/+0x131` `01 00` → `00 01`; and two licence-type unlock conditions under record 10 `+0x188` get the same licence swap. Relocations and everything else in the DRM are identical.
 - **Do not edit licences, ownership, or online services during research.** Offline play is where port unlocks were tested.
-- **Custom hero example (Wasp):** hero id `1599128512` (`0x5F50C3C0`), hero number `0x08`, object 21984, index 13 (`Wasp`, key4 `0x801908e3`, `+0x108 = 0`, `+0x11C = 1`).
+- **Custom-hero mod example (Wasp — not vanilla):** hero id `1599128512` (`0x5F50C3C0`), hero number `0x08`, object `21984`, appended at index `13` (`Wasp`, `key4 = 0x801908e3`, `+0x108 = 0`, `+0x11C = 1`).
 - **Unused hero numbers (`+0x00`, `u8`):** only five non-vanilla values `≤ 0x12` work safely: **0x05, 0x08, 0x09, 0x0A, 0x0C** (5, 8, 9, 10, 12). **`0x0E` (14) hung the game.**
 - **Identity in saves:** the 32-bit `hero_id` at `+0x08` is what the save stores; changing it orphans saved hero selection/progress.
 - **Single-table override rule:** because `globalplayablecharacterdata` (`7:1133877`) is one global table, multiple custom heroes installed simultaneously must be combined into a single roster table published by the highest-priority mounted package (each hero still ships its own assets).
@@ -1032,7 +1066,7 @@ The **ownership mask** is not a record field: `FUN_141dae330` builds a **u64 bit
 - Populate loops the roster table (`DAT_144d96e18`, u8 count at `+0x10`, records at `+0x08`, stride `0x248`) and includes a row if **availability bit `roster_index` in the profile's u64 mask (`FUN_141d91ed0` → `+0x340`) is set** OR the fallback `FUN_14211ab50` returns true (only when `+0x108 != 0` and the profile's default/selected hero id equals `row+0x08`).
 - Availability mask build (`FUN_141dae330` → `FUN_141fb8de0`): `+0x11C != 0`; story gates `+0x120/+0x124` and `+0x128/+0x12C`; special gate fields `+0x130`, `+0x131`, `+0x134` against session state; `row+0x04` key4 must be in the session's allowed-hero list (when that list exists); and if `+0x108 != 0`, the licence must be owned. Fail = the hero is omitted entirely, not shown locked.
 - UI reads: name SID at `+0x18`; card text at `+0xD8`; list card art from the inline string at `+0x40/+0x48` (`null` = no async card art and immediate enable). GFx `AddHero` places 3 cards per row and has no fixed hero count: **no GFx edit is needed to add heroes**. The mask allows at most 64 indexed heroes.
-- Custom-hero checklist: append a valid 0x248 row (unique hero id, key4, hero number; total indexed ≤ 64); make availability pass (`+0x11C = 1`; no licence or an owned one; copy story gates from a hero that passes in the intended state; key4 allowed by the session list); provide entity bootstrap data (`+0x1E0` default traits, `+0x170` variants, appearance/outfits, stats/skill data); set `+0x18` name SID and Wasp-safe `+0xD8`/UI pointers; give variants the new hero's own names/fallbacks. Refresh happens on session/roster events; the list rebuilds on enter or when empty.
+- Custom-hero checklist: append a valid 0x248 row (unique hero id, key4, hero number; total indexed ≤ 64); make availability pass (`+0x11C = 1`; no licence or an owned one; copy story gates from a hero that passes in the intended state; key4 allowed by the session list); provide entity bootstrap data (`+0x1E0` default traits, `+0x170` variants, appearance/outfits, stats/skill data); set `+0x18` name SID and safe `+0xD8`/UI pointers (verified on custom-hero mods); give variants the new hero's own names/fallbacks. Refresh happens on session/roster events; the list rebuilds on enter or when empty.
 
 ## 29. Variants, zones, hubs, and components
 
@@ -1042,11 +1076,11 @@ The **ownership mask** is not a record field: `FUN_141dae330` builds a **u64 bit
 2. Zone id → `ids\zonelist.ids` lists zone DRM names. Open the zone DRM and find the **type-14 ZoneSection** whose section id equals the zone id.
 3. The zone contains a reference to the hero hub: a DTP **subtype 114** (`7:<hub>`).
 4. The hub's component map starts at `+0x28` (array pointer/count) and `+0x30`: entries `{u64 key, ptr → component DTP}`. The key is `h64(component_name) & 0xffffffff` (32-bit hash). Each component is its own DTP (normally sub 109, some special subtypes).
-5. Every stock hero (and Spider-Man, and Hulkbuster) has 51–54 hub components; the 12 core heroes share **51 components**. Hulk 54, Widow 52, Kamala 52, Kate 52 (extra objects/layers); the rest 51. 46 of 52 observed key hashes are named.
+5. Every vanilla PC hero (and Hulkbuster, and the unofficial Spider-Man port mod) has 51–54 hub components; the 12 core heroes share **51 components**. Hulk 54, Widow 52, Kamala 52, Kate 52 (extra objects/layers); the rest 51. 46 of 52 observed key hashes are named.
 
 ### 29.1 Hub and component ids per hero
 
-From `bigfile.update2` (archive 11) plus the Spider-Man port (archive 20). Columns: hero, DRM stem, zone, hub, meleemove, animated, statecontrol, movesetprofile, powermeter, character, component count.
+12 vanilla PC entries (plus Hulkbuster) from `bigfile.update2` (archive `11`), and `AV1_SpiderMan` from the **unofficial PS4→PC port mod** (archive `20`). Columns: hero, DRM stem, zone, hub, meleemove, animated, statecontrol, movesetprofile, powermeter, character, component count.
 
 | Hero | DRM | Zone | Hub | MeleeMove | Animated | Statecontrol | MovesetProfile | PowerMeter | Character | Comps |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -1060,11 +1094,11 @@ From `bigfile.update2` (archive 11) plus the Spider-Man port (archive 20). Colum
 | AV1_KateBishop | kate_bishop | 2992 | 2719495 | 2334655 | 2334623 | 2334706 | 2334686 | 2334693 | 2334633 | 52 |
 | AV1_Hawkeye | hawkeye | 5781 | 2720140 | 2334999 | 2334971 | 2335043 | 2335023 | 2335030 | 2334979 | 51 |
 | AV1_Black_Panther | black_panther | 5782 | 2717720 | 2334025 | 2333994 | 2334063 | 2334043 | 2334050 | 2334003 | 51 |
-| AV1_SpiderMan | spiderman | 17204 | 4070160 | 4070106 | 4070079 | 4070126 | 4070107 | 4070113 | 4070086 | 51 |
+| AV1_SpiderMan *(port mod)* | spiderman | 17204 | 4070160 | 4070106 | 4070079 | 4070126 | 4070107 | 4070113 | 4070086 | 51 |
 | AV1_Jane_Foster | jane_foster | 21714 | 3895981 | 3895801 | 3895765 | 3895822 | 3895803 | 3895809 | 3895779 | 51 |
 | AV1_WinterSoldier | winter_soldier | 9005 | 2720252 | 2334741 | 2334713 | 2334762 | 2334742 | 2334749 | 2334721 | 51 |
 
-Note: Spider-Man's sections live in `spiderman.drm` (archive 20). Vanilla PC has 13 roster records (12 heroes + Hulkbuster at index 6).
+Note: vanilla PC has **13 roster records** (11 playable heroes + Hulkbuster at index 6 + the locked `AV1_SpiderMan` row at index 10 with no PC licence). Spider-Man's zone, hub, and component sections above come from the **unofficial PS4→PC port mod** (`spiderman.drm`, archive `20`), not vanilla PC.
 
 ## 30. Component catalogue and layouts
 
@@ -1109,14 +1143,16 @@ Layout notes:
 
 ## 31. Input, bindings, and action IDs
 
-**FACT (partial)** (executable and shipped-data evidence, with items still open).
+**FACT (partial)** (executable disassembly and shipped bytes).
 
-- **Binding data:** `generalbank` DTP `7:1127155` (subtype 15) holds **6 binding schemes**. Scheme entries are **0x48 bytes**. Each scheme maps physical sources (keyboard keys, mouse, controller buttons/axes) to **logical action IDs** in **0xF0-byte action rows**.
-- At runtime, action rows are copied to `PlayerController + 0x40`. Logical actions have polarity, context, event age, and held/press/release/repeat semantics.
-- **Virtual action buffers:** writers at `FUN_1413cfcb0` and `FUN_1413cfe70` write the virtual `+0x18` buffer; consumers read `+0x20`. Synchronisation, suppression, consumption, and reset are evaluated per tick. `FUN_14167610` handles remaps, `FUN_14139bb50` arbitration, `FUN_1413a76a0` provider choice (active provider resolution), `FUN_141e0a870` filtering.
-- **Physical→logical table is still OPEN in full.** Evidence so far: 119 distinct action arguments appear across the statecontrol tables; Iron Man definition 0 transition 1519 uses inverted action 198; actions **194 = press edge, 195 = held, 196 = threshold**, and **87 = Dodge** are confirmed. Action 198 is not yet named as a physical button.
-- **Runtime state:** `PlayerController` owns the active-selector index (`0x1A99EB0`) and the hit registry (`0x1DD4F90`). Move dispatch enters `FUN_141e7c720(component, u16 move_index)`.
-- **Blocking and movement:** a block move roots the hero in place and locks facing, so external movement forces cannot steer while blocking; movement multipliers only apply when the game itself supplies movement.
+- **Binding schemes (`generalbank` `7:1127155`):** `*(D+0x10)` points to 6 subtype-15 DTPs. **Scheme `0`** is the default for gamepads (and the only scheme used under Steam Input); **scheme `3`** is used whenever mouse+keyboard is active (`DAT_1430ce834`).
+- **Scheme entry (`0x48` bytes):** `+0x00` logical action ID (written by `FUN_141f99bf0` → `FUN_1413cfcb0`), `+0x04` channel, `+0x05/+0x06` control indices (`0xFF` = none), `+0x07` trigger, `+0x08/+0x0C` params `p0`/`p1`, `+0x14` combine mode, `+0x24/+0x28` chained sub-nodes.
+- **Control descriptor (`16` bytes):** `+0x01` class (`1` = button, `2` = axis), `+0x04` code (below `32` = remap output: pad button `k` ← CDC `64+k`; keyboard binding `i` from `0x180+i` → table at `0x142A5AAE0`), `+0x08/+0x0C` active range.
+- **Special axes & actions:** mouse axis codes `16/17/18` = cursor delta X/Y and vertical scroll. Actions `244/245` copy rows `0x352/0x353` (`FUN_141fa19c0`); actions `270–272` are mouse-delta accumulators (`FUN_141fa1630`). Mapper rows clear every frame (`FUN_1412e5a20`); `FUN_1412ebfb0` overrides from `mapper +0x1A8`; entry `+0x20` selects a 64-byte response curve (`FUN_1412e9cc0`).
+- **Action rows (`PlayerController +0x40`):** one buffer rewritten every frame (vtable `+0x18` and `+0x20` are both `FUN_141fe5c00`). Edge and age come from `+0x2C/+0x30`; bit `1` of `+0x34` holds the active request. Nothing consumes a row — rows reset only on cinematic start, block/unblock-all, or `AGInputDisableActionNode` (ActionGraph type `0x109`, list at `+0x20`, count `+0x28`, IDs `+0x2C`, flags bits `0–3`: block list / unblock list / unblock all / block all).
+- **Important correction (def 0 selector 31):** every hero's definition 0 has kind `0`, which registers **no** `ActionRequested` or `InputTimeSince` factory. Its factory-31 descriptors therefore fall back to `FUN_142005510` (constant **TRUE**): no effect when non-inverted, a **permanent block** when inverted. Earlier notes claiming Iron Man def 0 transition `1519` (action `198`, inverted) was "true while LB+RB is not held" are **RETIRED** (see §51.2).
+- **Confirmed action IDs:** `87` = Dodge; `194` = press edge, `195` = held, `196` = threshold (among 119 distinct action arguments observed across tables; full physical→logical map remains **OPEN**).
+- **Runtime state & movement:** `PlayerController` owns the active-selector index (`0x1A99EB0`) and hit registry (`0x1DD4F90`). Move dispatch enters `FUN_141e7c720(component, u16 move_index)`. Blocking roots the hero and locks facing so external forces cannot steer while blocking.
 
 ## 32. Statecontrol: definitions, states, selectors, and conditions
 
@@ -1137,10 +1173,11 @@ Statecontrol is the hero's high-level state/transition machine. It sits above th
 
 ### 32.2 Selectors and transitions
 
-- **Selector 31 = ActionRequested.** It exists in definition 1 but **not** in definition 0 (a common trap when reading transitions against the wrong definition).
-- A definition's state rows evaluate condition groups and call action/selection requests. `FUN_142004450`, `FUN_141ffe5c0`, `FUN_141ffe490`, `FUN_141ffe340`, `FUN_142001080`, `FUN_141fff630` form the transition evaluation loop.
-- Condition factories: `FUN_1420014b0`, `FUN_142000dd0`, `FUN_1420047f0` (definition-specific overrides exist).
-- Cache invalidation and target selection are not yet fully mapped: **584 rows remain unlinked among 4,815 candidate transitions** (OPEN).
+- **Selector 31 = `ActionRequested`.** Registered in **definition 1 (kind 1)**, **not** definition 0 (kind 0, where missing factories fall back to constant-TRUE `FUN_142005510`).
+- **Evaluation order:** pending row (released when wait bits `1/2/3/11` clear) → state's ordinary rows → ancestor rows with branches → apply via `FUN_141fff630` (dst `< 0` = current state, null = default) → chaining. Also triggered by entity messages, queued messages, global events registered on state entry (keyed `{+0x00 message key, +0x04 global event id}`), and network replay. Word `0x71` evaluates another row as a sub-condition.
+- **Condition factories:** `FUN_1420014b0` layers definition-specific overrides (`kind 0–5` at `def +0x14`) over the common table; `FUN_142000dd0` overrides descriptor `+0x08`; `FUN_1420047f0` instantiates conditions from `0x18`-byte descriptors; `FUN_141ffe210` evaluates them (transition flags bit `10` = combine mode).
+- **Caching & invalidation:** rows cache against evaluation counter `+0x6FC`; latched conditions stay valid (`+0x0C = 0x40000000`) until invalidated by action-row changes (`provider +0xDAF0 + action × 0x40`, `FUN_14165c670`), per-frame list `+0x6C0`, per-transition list `+0x6D0`, event listeners, or factory generation `+0x698`.
+- **Selector ownership & unlinked rows:** slots bind own state → nearest ancestor → definition default (`FUN_1420098a0`, `FUN_142008d20`); type `0x80` defers to parent. Of `4,815` candidate selector transitions, **584 are unlinked** (`528` unreferenced, `43` branch children of unlinked parents, `13` sub-condition only; `107` statically blocked). Runtime reachability remains **OPEN**.
 - **Condition type 0x1C:** compares a state-graph variable (`DAT_144d97b00`) against `condition + 0x10` (the hash/key): `FUN_14121cec0(ag, DAT_144d97b00) == *(int*)(cond + 0x10)` (FACT; `FUN_141899080` / `FUN_14209b560`). Other documented condition types: `0x02, 0x03, 0x04, 0x1C, 0x26`.
 - **Condition 0x26** is a kit/weapon state check used in parent graph transitions (Iron Man parent machine `0xe0c8`: transitions 0→1 light ground, 0→2 heavy gate on 0x26, not 0x1C).
 
@@ -1183,7 +1220,7 @@ A state graph is a DTP subtype 106. It holds **machines** with states, transitio
 
 - `FUN_14122DAA0(bank, slot)` → `FUN_14122CC80`: look up the bank in `DAT_14321DF90`; `count = *(u32*)(bank+0x10)`; rows at `*(ptr*)(bank+0x18)`, stride **0x20**; return `DAT_1432B58F0[row+4]`.
 - **Bank-init one-shot:** AnimLibSection load (`FUN_1415B0D30` → `FUN_1412F7560`) sets each row `+0x04` to the clip id only if `DAT_1433E0B60[clip] != 0` when the bank loads; otherwise `0xFFFFFFFF`. Clips must be in the same manifest and loaded before the bank. (This is what A-posed early Wasp states; see §46.5 Test 2J.)
-- **Corpus (13 heroes):** 13 heroes, 29–33 root contexts each (roots + hosted); 56,111 fragment visits: 8,974 have slot `0xFFFF`; 47,130 resolve to a nonempty bank row; **7 exceptions**: Black Widow / Kate hosted root 29 slots 1873, 1880–1883 (Widow) and 1882, 1890 (Kate) are out of range for override bank 248411 (1,873 rows) though their own banks (248404: 1,884 rows; 2334624: 1,891 rows) would hold them; Spider-Man (port) hosted 17 and 21 have 19 clip ids with no type-2 section in the DRM or include lists. Iron Man and the others have none.
+- **Corpus (12 vanilla PC + 1 unofficial port mod):** 13 hero entries, 29–33 root contexts each; 56,111 fragment visits: 8,974 have slot `0xFFFF`; 47,130 resolve to a nonempty bank row; **7 exceptions**: Black Widow / Kate hosted root 29 slots 1873, 1880–1883 (Widow) and 1882, 1890 (Kate) are out of range for override bank 248411 (1,873 rows) though their own banks (248404: 1,884 rows; 2334624: 1,891 rows) would hold them; Spider-Man *(unofficial port mod)* hosted 17 and 21 have 19 clip IDs with no type-2 section in the DRM or include lists.
 - **Bank-relative shared slots:** graph DTPs 1446405 and 1936593 are byte-identical copies in every hero DRM checked (Iron Man, Widow, Kate, Hulk, Thor, Spider-Man). The same shared fragment slot 52 maps to different clips per hero bank: Hulk 56175, Widow 54617, Iron Man 56752, Cap 56038, Thor 55508, Kamala 54617, Hulkbuster 58597, Kate 54617, Hawkeye 55508, Black Panther 68000, Spider-Man 81355, Jane Foster 54617, Winter Soldier 58911.
 - **Example Iron Man trace:** animated 250706, root entry 0 → root DTP 1448038 (sub 106, own bank = override = 250707, 2,357 rows) → machine → state 0 (kind 0) → node graph `root0/s0/n0/s0/s13/n0` → Fragment (props in DTP 1446405) slot 436 → row clip 55673 (type-2 in Iron Man DRM).
 
@@ -1231,7 +1268,7 @@ The table has **no slot-1/2/3/4 relocations**; Iron Man's relocations: slot 0 ×
 | +0x08 | ptr | **Event array pointer** (`0x68`-byte events, §35) |
 | +0x10 | ptr | **Parent record** (template `_…_timers_` or another move; never a group; 225/635 Iron Man records) |
 | +0x1C, +0x80, +0x12C, +0x12E | u16 (c6) | `0xA2, 0xA3, 0x6F, 0x75` in every record of every hero (HYPOTHESIS: type-table indices) |
-| +0x24 | u32 | FX key for the move; looked up in `fxeventhandler` |
+| +0x24 / +0x28 | u32 | `+0x24` copied during timeline sharing (see §46.2 rule 5); **`+0x28`** is the `FxEvent` ID dispatched by `evMeleeTerrainHit` (`FUN_141e370b0`, §41.4) |
 | +0x3C | u32 (c5) | **DamageInfo id** (sub 80, same DRM; only slot-5 id in the record; every damaging move has its own) |
 | +0x60 | array | Operations, stride **0x50**: `+0x00..0x1F` gate, `+0x20` type, `+0x28` payload, `+0x48` handle |
 | +0x148 / +0x150 / +0x158 | list | Member list `{u8 flag, ptr records, u32 n}` (groups/templates; groups nest) |
@@ -1247,7 +1284,7 @@ The table has **no slot-1/2/3/4 relocations**; Iron Man's relocations: slot 0 ×
 | +0x3DC / +0x3DD / +0x3DE | bytes | `is_group` (1 in 164/165 groups, also 201/635 non-groups), first-match, round-robin/cursor |
 | +0x418 | ptr | Group gate record (42/635 Iron Man); +0x420 (4/635) |
 | +0xE8 / +0xF0 | arrays | Variants, 0xB0 bytes each (first passing entry chosen at move start; stored at component +0x172); +0x338/+0x340 per-hit ids |
-| +0x28C..+0x2AE etc. | — | Target selection, distance lists, trait lists, statecontrol queries, navmesh tests (detailed field semantics partially OPEN) |
+| +0x188 / +0x1D0..+0x380 | arrays | Verified element strides (`FUN_141a97890`): `+0x188` hit overrides `0x28`; `+0x1D0`/`+0x200` type lists `4`; `+0x210` `6`; `+0x1E0`/`+0x1F0`/`+0x278`/`+0x370` statecontrol queries `0x18`; `+0x220`/`+0x230`/`+0x2B0`/`+0x2C0`/`+0x380` trait lists `8` (`{u32 trait, u32 negate}`); `+0x268`/`+0x360` properties `0x10`; `+0x2D8` `4`; `+0x300` distance overrides `0x28`; `+0x338` hit IDs `8` (`+0xC8`, `+0x1B0`, `+0x258` remain OPEN) |
 
 - **Relocation pattern (same in all 9 checked tables):** 35 slot-0 pointers present in every record: `+0x08, +0x60, +0xA0, +0xB8, +0xC8, +0xE8, +0x108, +0x140, +0x150, +0x180, +0x188, +0x1B0, +0x1C0, +0x1D0, +0x1E0, +0x1F0, +0x200, +0x210, +0x220, +0x230, +0x248, +0x258, +0x268, +0x278, +0x2B0, +0x2C0, +0x2D8, +0x300, +0x318, +0x338, +0x360, +0x370, +0x380, +0x3A0, +0x3B0`. Always also +0x10 (parent, sometimes), +0x418/+0x420 sometimes. A scratch record would dereference null; clone vanilla.
 - **`+0x60` operations:** types: 4 damage multiplier ×float (1,033), 1 (940; no reader), 9 (857; no reader), 10 (690; no reader), 8 statecontrol op (602), 6 meter multiplier (64), 11 nested list (8). Decoded: 3 resource add, 4 damage ×float, 5 damage type, 6 × meter, 7 damage tag, 8 statecontrol op (slot table `((move|0x80000)<<5)|op`), 11 nested list (recursion depth 5). **Open: types 1, 9, 10.**
@@ -1267,17 +1304,17 @@ The table has **no slot-1/2/3/4 relocations**; Iron Man's relocations: slot 0 ×
 | Kate Bishop | 599 | 184 | 57 | 358 | 159 | 4 |
 | Hawkeye | 581 | 188 | 59 | 334 | 149 | 4 |
 | Black Panther | 715 | — | — | — | — | 4 |
-| Spider-Man (port) | 581 | — | — | — | — | — |
+| Spider-Man *(unofficial port mod)* | 581 | — | — | — | — | — |
 | Jane Foster | 553 | — | — | — | — | — |
 | Winter Soldier | 601 | — | — | — | — | — |
 
-**13 tables: 7,745 records, 81,333 events, 2,837 records with a parent.** **Every damage reference in every table is subtype 80** (`damage_not_sub80 = 0`). 515 names appear in all 12 non-port tables (170 groups, 292 moves, 53 templates).
+**13 tables (12 vanilla PC + 1 unofficial Spider-Man port mod): 7,745 records, 81,333 events, 2,837 records with a parent.** **Every damage reference in every table is subtype 80** (`damage_not_sub80 = 0`). 515 names appear in all 12 non-port tables (170 groups, 292 moves, 53 templates).
 
-### 34.4 Patching notes and Wasp case-study table
+### 34.4 Patching notes and Wasp custom-mod table
 
 - Records should be cloned and patched. A minimal new move copies a template record and changes `+0x168` (+ matching `0x1C` conditions), the damage id at `+0x3C`, the event array, FX key, and member/group fields — keeping all other 34 pointers and slot-6 fixups intact.
 - Key invariants to check after editing: timeline count/pointer (`+0x00/+0x08`), previous-move indices (`+0x248` as `u32` record indices, stride 4), manifest sizes, non-shared condition records, slot-6 fixups, channel bounds (`0–8`), and follow-up windows (see §46.2 for all 25 verified rules).
-- **Wasp case study:** private table `13054398` (final `7:13108782`, **642 records**, 635–641 identical to Iron Man's). Key formula: `key = 1308622848 + N − 635` (slot 635 = `0x4E000000`; slot 668 = `1308622881`). Slot map: **635–638, 665, 666** Ground Light (Needle 1–6); **639–641, 667** Ground Heavy (Hornet 1–4); **642** Lift-Off (L,L,H); **643–645** Air Light (Dart 1–3); **646, 647, 668** Air Heavy (Dive 1–3); **648, 649** sprint/evade Rush and Sidestep; **650–655** Miniature Zip, Cross, Spiral, Pierce, Plunge, Lance; **656–657** Throw (damage ids also used by Pym — never repurpose); **658–664** Giant. Early names at 635–641: `wasp_pym_throw`, `stinger_1..3`, `burst`, `air_sting`, `giant_smash` (`0xC4738EAA`). Giant slam pilot uses slot **662** (bank 13052823 row 1087, clip 149850; §46.3).
+- **Wasp custom mod *(not vanilla)*:** private table `13054398` (final `7:13108782`, **642 records**, 635–641 identical to Iron Man's). Key formula: `key = 1308622848 + N − 635` (slot 635 = `0x4E000000`; slot 668 = `1308622881`). Slot map: **635–638, 665, 666** Ground Light (Needle 1–6); **639–641, 667** Ground Heavy (Hornet 1–4); **642** Lift-Off (L,L,H); **643–645** Air Light (Dart 1–3); **646, 647, 668** Air Heavy (Dive 1–3); **648, 649** sprint/evade Rush and Sidestep; **650–655** Miniature Zip, Cross, Spiral, Pierce, Plunge, Lance; **656–657** Throw (damage ids also used by Pym — never repurpose); **658–664** Giant. Early names at 635–641: `wasp_pym_throw`, `stinger_1..3`, `burst`, `air_sting`, `giant_smash` (`0xC4738EAA`). Giant slam pilot uses slot **662** (bank 13052823 row 1087, clip 149850; §46.3).
 
 ## 35. Move timeline events (`0x68` records, 41 kinds)
 
@@ -1313,14 +1350,14 @@ Every MeleeMove record with events points (+0x08) at an array of **0x68-byte** e
 | 1–6 | `trunc(comp+0x230 (frame clock) − sub+0xE4[ch])` (sub+0xE4..0x110 holds one start frame per channel) |
 | 8 | Fires once when the state exits (e.g. window close) |
 
-An event fires when its clock reaches `+0x0C` and the cursor has not passed it. `+0x08` is therefore the **melee state index** and `+0x0C` the tick count on that state's clock.
+An event fires when its clock reaches `+0x0C` and the cursor has not passed it. Component **`+0x902`** freezes both timeline clocks. `+0x08` is therefore the **melee state index** and `+0x0C` the tick count on that state's clock.
 
 ### 35.3 Opcodes — verified vs open
 
 | Opcode | Meaning (verified static trace unless marked) |
 |---|---|
 | 0x00, 0x10 | **Direct hit**: target id or grabbed target (0x10), flags +0x14, optional damage id |
-| 0x01 | **Spawn** (type/resource id at +0x18; Wasp Pym spawn) |
+| 0x01 | **Spawn** (type/resource id at `+0x18`; also used by the Wasp mod for Pym spawns) |
 | 0x02 | **Set melee state** (new state at +0x27C; args +0x1B4, …) |
 | 0x03 | **Contact volume on/off** (+0x14 index, +0x18 enable) |
 | 0x04 | **Open window** (0–13; sets sub `+0x135+idx` and an arm bit) |
@@ -1349,7 +1386,7 @@ Opcodes with no static trace: some cases above name the function that handles th
 
 ### 35.4 Opcode 0x16 — conflict between two traces (OPEN)
 
-- **Trace A (static, `FUN_141E57E20`):** case `0x16` calls one instance with pointer `+0x18` and a function pointer at `+0x20`; called as `(ctx, instance, arg)` where `arg` is `event+0x28`. Only one event uses it across all 13 tables (Spider-Man). It does not read or write any animation graph object — it is a **callback**.
+- **Trace A (static, `FUN_141E57E20`):** case `0x16` calls one instance with pointer `+0x18` and a function pointer at `+0x20`; called as `(ctx, instance, arg)` where `arg` is `event+0x28`. Only one event uses it across the 13 tables examined (the unofficial Spider-Man port mod table). It does not read or write any animation graph object — it is a **callback**.
 - **Trace B (HYPOTHESIS):** `AGPlayerAnimGraphSetCustomMovesetHost` (`FUN_141f59460`) scans `animated + 0x70` layer-selection records (`0x38` stride) for `+0x02 == 0x16` matching a host `object_id`, and a kind-`0x16` entry resolves a key in `player_ag + 0x3570` to spawn a host layer (`FUN_141f5bdb0` case `0x3E9` → `FUN_141f778c0`). Neither Iron Man nor Widow has kind-`0x16` layer records.
 - **Resolution:** the two traces disagree on opcode `0x16` at runtime. Do **not** rely on `0x16` for custom host layers until Trace B is re-verified against Steam 2.8.2.
 
@@ -1408,8 +1445,10 @@ Do **not** fabricate a compact `0x80`-byte DamageInfo struct from scratch: it ma
 **FACT (partial)** (executable and shipped-data evidence, with items still open).
 
 - The `movesetprofile` component (sub 109) holds profiles that register modifiers/groups over the move table. `characterclass`, `player`, and `statecontrol` cooperate.
-- Relevant readers: `FUN_141dc4300` (profile), `FUN_1410422a0` (class), `FUN_14175f2d0` (player). Modifier registration, ordering, activation, and removal to consumers remain partially **OPEN**.
-- **Eligibility vs selection:** `FUN_142077c20` decides eligibility; `FUN_142060390` and `FUN_142077e60` perform selection. Fields `+0x418` (record selection flags) and `+0x3DC–0x3DE` (group bytes) on MeleeMove records feed these checks. Live component fields `+0x120` and `+0x870` also take part.
+- **`MovesetProfileComponent` layout** (`ctor FUN_141dc4300`, index `DAT_1432290A4`): `+0x160` profile pointer, `+0x1C0/+0x1C8` live entries, `+0x1CC` `0x369` action-override booleans, `+0x1B0/+0x1B8` priority-sorted refcounted modifier stack (`add FUN_141DD2130`, `remove FUN_141DF5E40`, `rebuild FUN_141E4DBA0` every update).
+- **Profile header:** `+0x00` modifier count, `+0x08` modifiers (stride `0x18`: count, edits ptr), `+0x10/+0x11` band-A modifiers, `+0x14/+0x18` band-B thresholds, `+0x1C/+0x1D` band-B modifiers, `+0x20` entry count, `+0x28` entries (stride `0x20`: key, category, type, `s16` writer, value, action/flag). Each edit (`0x18` B) holds entry index, value, byte, and trait-ID ptr (gated by `FUN_141E88A30`).
+- **Edit types:** `0` = set, `1` = set+block (nonzero forces `ActionRequested` `FUN_14203F940` FALSE via `FUN_141E0A870`; `FUN_141E0A8F0` checks `value == 0`), `2` = blend, `3` = flag+blend (`FUN_141E0A740` returns floats used by flight physics).
+- **Eligibility vs selection:** melee selection (`FUN_142077C20/E60`, `FUN_141A97890`) does **not** read the moveset profile. It uses `+0x3DC` (`is_group`), `+0x3DD` (first-match vs random eligible), `+0x3DE` (cursor), `+0x418` (non-group gate), and live melee component fields `+0x120` (override state `0–8`, checked against `+0x318/+0x320`) and `+0x870` (target-claim state `0/1`; value `2` unexplained).
 - **Combo groups:** a MeleeMove record's group field (`+0x3DC`) and previous-move list (`+0x248` indices) define chains. A move can follow only moves listed in its previous-move list. This is why multi-form custom movesets model chains as explicit groups.
 - **Cross-check coverage:** 6,637 move keys match by slot across 11 PC hero move tables, and 23 sampled packages match section length, graph count, and node count (326 graphs, 52,138 nodes). These checks do not prove every field or loader behavior.
 - **Special cases:** Kamala form groups, Winter Soldier intrinsic groups, Iron Man flight branches are the key contrast cases still to trace fully (**OPEN**).
@@ -1424,7 +1463,7 @@ Do **not** fabricate a compact `0x80`-byte DamageInfo struct from scratch: it ma
 | Offset | Type | Meaning |
 |---|---|---|
 | +0x30 | ptr | Pointer to the default/root layer slot (slot = `{graph ext at +0x00, u32 bank_id at +0x08}`). Used when the mode parameter is 0 or 2 |
-| +0x38 | u32 | Hosted layer count (e.g. **28** in Iron Man `250706` and the synthetic `12956133`) |
+| +0x38 | u32 | Hosted layer count (e.g. **28** in vanilla Iron Man `250706`) |
 | +0x40 | ptr | Array of **0x10-byte** layer slots. `+0x60` points at the same array in some heroes |
 | +0x70 | ptr | Array of **0x38-byte** layer-selection descriptors; `+0x78` = count (**16** in Iron Man and Widow) |
 
@@ -1438,7 +1477,7 @@ Do **not** fabricate a compact `0x80`-byte DamageInfo struct from scratch: it ma
 | +0x0D | u8 | Byte passed to `FUN_141216f90` |
 
 - **Root selection:** kind 0 picks the root: variant ≥2 and `+0xD0` set → root at `+0xD0`; variant 1 and `+0xC8` set → `+0xC8`; else `+0x30[0]`. Kind 1 (hosted) uses `+0x40[variant]`. Kind 2 is the model-viewer swap path. `animated +0x30` is the root array, not a single root pointer.
-- **Iron Man slot 11:** `graph = (7, 1449601)`, `bank = 250708`, `flag = 1`. **Widow:** graph `1445920`, bank `1445921`. A synthetic hero (`12956133`) used graph `12956358`, bank `12956359`. Shared pool graph: `1934549`.
+- **Iron Man slot 11:** `graph = (7, 1449601)`, `bank = 250708`, `flag = 1`. **Widow:** graph `1445920`, bank `1445921`. Shared pool graph: `1934549`. *(Synthetic mod test hero `12956133` used cloned graph `12956358` and bank `12956359`.)*
 - The 16 layer-selection records per hero are 0x38 bytes; their `+0x02` byte is the layer kind (e.g. 0x04, 0x16, 0x1A, 0x1B); `+0x00` u16 is the host object id; `+0x10` u32 is a key (see §35.4, where the `0x16` layer-kind claim conflicts with the static callback trace).
 
 ### 38.2 End-to-end resolution
@@ -1451,17 +1490,17 @@ Do **not** fabricate a compact `0x80`-byte DamageInfo struct from scratch: it ma
 ### 38.3 The bank-init one-shot rule (critical)
 
 - `FUN_1415b0d30` / `FUN_1412f7560` initialise AnimLib/bank entries at load: `entry[+4] = entry[0]` **only if** `DAT_1433e0b60[clip_id] != 0` (the clip is already loaded). Otherwise `entry[+4] = -1`. `FUN_1412f7440` fills `DAT_1432b58f0[clip_id]` when the clip loads.
-- **Consequence:** the type-2 clip and the bank that references it must be in the same DRM and the clip must load before the bank initialises. A bank that refers to a clip in another DRM or a later-loaded package freezes at A-pose. This was the root cause of the "all 4 new states A-pose" failure in early Wasp tests. Keep clips, AnimLib/bank, graph, animated, statecontrol, and move table in the same manifest and check load order.
+- **Consequence:** the type-2 clip and the bank that references it must be in the same DRM and the clip must load before the bank initialises. A bank referencing a clip in another DRM or later-loaded package freezes at A-pose (observed during early Wasp custom-mod tests). Keep clips, AnimLib/bank, graph, animated, statecontrol, and move table in the same manifest and check load order.
 - You can verify the one-shot rule offline by checking that every non-empty clip ID referenced by an AnimLib bank exists as a type-2 section in the same DRM.
 
-### 38.4 Why early `pkg_kate_ironclips` states A-posed (evidence log)
+### 38.4 Case study: why early custom-mod states A-posed
 
-A static audit compared vanilla working `light_g_combo_1` (state `st[3]`, fragment 49, clip 6888) with the failing `synth_strike_1` (`st[36]`, frag 1060, clip 6888) across `MeleeMove 12957934`, hero graph `12956358`, pool graph `12956357`, AnimLib `12956359`, `animated 12956133`, and the clips. The record was identical except `+0x168`. Graph counts were valid (`ns=39 < 255`, `nt=38 < 255`). Parent transitions did not require 0x1C. The failing states were fixed by the Test 2J changes (new state 38, transition target, and bank entry 1060) which then played Widow kick `15513` live — proving the resolution chain end to end (§46).
+*(Mod test case study)* A static audit compared vanilla working `light_g_combo_1` (state `st[3]`, fragment 49, clip 6888) with a failing synthetic mod move `synth_strike_1` (`st[36]`, frag 1060, clip 6888) across cloned `MeleeMove 12957934`, hero graph `12956358`, pool graph `12956357`, AnimLib `12956359`, `animated 12956133`, and the clips. The record was identical except `+0x168`. Graph counts were valid (`ns=39 < 255`, `nt=38 < 255`). Parent transitions did not require 0x1C. The failing states were fixed by the Test 2J changes (new state 38, transition target, and bank entry 1060) which then played Widow kick `15513` live — proving the resolution chain end to end (§46).
 
 ### 38.5 Retargeting and runtime bone mapping
 
 - `FUN_1411f9400` reads the clip's global bone-ID array (`+0x60`) and the runtime remap tables (skeleton §39). `FUN_141227a30` skips bones whose mapped local index is `0xFFFF` (`FUN_14121bf00`).
-- Clips may contain tracks for bones a hero does not have; they are skipped. A clip from another hero can play on a compatible rig only when IDs map (Widow kick on Wasp's skeleton is a proven example in the live tests).
+- Clips may contain tracks for bones a hero does not have; they are skipped. A clip from another hero can play on a compatible rig only when IDs map (e.g. Black Widow's kick `15513` played on Iron Man's shell in the Wasp custom-mod test).
 - All humanoid rigs share a 34-bone common core prefix; see §38.2–§38.3 for per-rig counts and remap caps.
 
 ## 39. Skeletons, rigs, bones, and meshes
@@ -1570,7 +1609,9 @@ Observed examples (Iron Man):
 
 ### 40.3 Projectile spawn and response behavior
 
-- **Spawn path:** timeline opcode 1 triggers a spawn request (e.g. Wasp Pym spawns, `wasp_pym_throw`). The spawn call goes through `BirthObjectInstanceImmediately` (RVA `0x1694830`), helper `FUN_1416948a0`, cleanup `FUN_141ef4750`.
+- **Weapon → projectile chain:** `inventory` `c6` candidates map to type-14 zones whose hubs carry `weapon` key **`0x5bf15cda`**, which links to `projectile` key **`0x190d65dd`**. Weapon data `+0x4d0/+0x4d8` holds groups (`0x200` stride), and group `+0x40/+0x48` holds rows (`0x190` stride); the selected row (`live +0x2e8`) picks kind `1` (normal; `+0x54` motion delay, `+0x19c == 5` or `+0x1fc == 7` enables `evProjectileRetract`) or kind `3` (beam; halves `+0x54`, `+0x538/+0x53c` contact repeat).
+- **Socket lookup & ActionGraph wiring:** registry key `3` installs `FUN_1413c6020` (weapon query `0x38`). Ordinary socket lookup checks `live +0x310` → enabled row `+0xda` → weapon data `+0x3d8` (type-4 IDs `< 0x8000` match `collisionmarker` in hub `+0x38/+0x40`). Weapon ActionGraphs use 24-byte nodes and 8-byte edges; `FireWeaponNode` input `0` fires and input `5` stops beams. Messages `0x479fd0c0` (impact teardown) and `0xb07404b8` (weapon/player queue) and common callback `270` (`0x14314c9b0`) complete the path.
+- **Spawn path:** timeline opcode `1` triggers a spawn request (also used by the Wasp custom mod for `wasp_pym_throw`). The spawn call goes through `BirthObjectInstanceImmediately` (RVA `0x1694830`), helper `FUN_1416948a0`, cleanup `FUN_141ef4750`.
 - **Runtime pool:** instances live in a runtime pool, stride **0x3FC0**, capacity **0x180**; tick `FUN_141ee6830` / `FUN_141ee63c0`, collision sweep `FUN_141eeafc0`. Animation-driven fields: record direction/velocity/acceleration/position at `+0x3e10/+0x3e20/+0x3e30/+0x3e40`; flags at `+0x3f00/+0x3f04`. Projectile component key `0x190d65dd`, projectileresponse key `0x0da3c4f4`; launch node ctor `FUN_1417e31d0` (`ProjectileLaunchNode`), `SetParamsNode` `FUN_1417e33e0`.
 - **Required request setup** (matching `FUN_141e05520`):
  1. `initFn(req, zone_obj_id, flag, sourceTag)` (`0x168B4A0`)
@@ -1579,12 +1620,12 @@ Observed examples (Iron Man):
  4. `setPos(req, pos4)` (`0x16CF8D0`), `setRot(req, rot4)` (`0x16CF8E0`)
  5. **Always set `req + 0x118 = 1.0f`.** `FUN_1416948a0` clamps it to ≤ 1.0 and dereferences `*(obj + 0xC8) + 0x24`; with a NULL `+0xC8` it crashes at RVA `0x169516E` (fault 0x24).
 - **Thread affinity:** 9,455 / 9,455 native births ran on the main thread (`DAT_144d970d4`).
-- **Post-birth scaling:** `SetUniformScaleFn` (`RVA 0x1B109C0`) safely scales finalized objects (0.25×–5.0× observed; Giant form uses this).
+- **Post-birth scaling:** `SetUniformScaleFn` (`RVA 0x1B109C0`) safely scales finalized objects (`0.25×–5.0×` observed; used by custom mods such as Wasp's Giant Form).
 - **Instance identity:** `DAT_1438E6850` table, stride `0x140`, capacity 40,000; the full 64-bit generation handle is checked against it (`+0x68 == +0x138`).
 - **Teardown:** pool-return `FUN_14169f570` (RVA `0x169F570`) frees an instance back to the pool; allocator `FUN_14169ccc0` (RVA `0x169CCC0`); the manager sweep `FUN_1416c0fd0` (RVA `0x16C0FD0`) calls the slot teardown `FUN_1416c3b60` (RVA `0x16C3B60`) for each live slot (`&DAT_1438e6850 + idx*0x140`), then the handle sweep `FUN_141699200` (RVA `0x1699200`). Calling this teardown sequence directly from external runtime code has not yet been live-verified (**OPEN**).
 - **Safe despawn workaround:** a practical fallback is shrinking the finalized object via `SetUniformScaleFn(obj, 0.001f)` and translating it far below the map (e.g. `z - 2000`).
 - **Free vs attached props:** `11100` (`pr_unguided_quantumdeathball`, flags `0x8036c`) and `9084` (`pr_ironman_rocket`, flags `0x8436c`) fly freely when `req+0x30 = ownerHandle`. `15067` (`hellhound_fueltank01`, flags `0x88016c`) attaches to the owner and is excluded from Pym pools.
-- **Pym size-controller data pack** (offline verified): 20 cloned resources for 4 roles × shrink/grow states built from stock objects:
+- **Custom-mod experiment — Wasp Pym size-controller clones** *(not vanilla; offline verified)*: 20 cloned resources built from 4 stock objects for shrink/grow tests:
 
 | Role | Stock object | Components (stock) | Shrink / grow scale | Shrink clone ids (physical, projectile, response) | Grow clone ids |
 |---|---|---|---|---|---|
@@ -1594,26 +1635,100 @@ Observed examples (Iron Man):
 | large rock | 9058 `pr_hulk_rock_large_pinning` | physical 2336592, projectile 2336593, response 2336594 | 0.3 / 3.0 | 13111534, 13111535, 13111536 | 13111537, 13111538, 13111539 |
 
  Mass-like `+0x00` ranges (shrink/grow): shield −1.1/−8.5, rock −3.2/−28.0, hammer −180/−1450, large rock −22/−140. Mass-like `+0x00` scaling changes are offline-verified only; live behavior remains **OPEN**.
-- **Full Assault replacement trace:** ground moves 512, 526, 528 share a key, as do air moves 513, 527, 529. About 1.81 s after move start, the engine submitted projectiles 9070 twice, 9083 four times, 11089 six times, 11073 twelve times (time-correlated requests, not unique shots; the trace dropped 715 events).
+- **Iron Man Full Assault live trace** *(replacing moves in a mod test)*: ground moves `512/526/528` share a key, as do air moves `513/527/529`. About `1.81 s` after move start, the engine submitted projectiles `9070` (×2), `9083` (×4), `11089` (×6), and `11073` (×12) (time-correlated requests, not unique shots; trace dropped 715 events).
 - **Throwing/returning weapons:** `pr_orbiting_guard_rock` graph 1 node 15 is an `AGInstanceSetUniformScale` node (RVA `0x3EC0`); `pr_guided_boulder` loads separately. Scaling follows an object transition and does not prove continuous growth. `pr_hulk_rock_large_pinning` has two damage volumes with different trait inputs; do not assume they implement sweep and impact.
 
-## 41. FX dispatch: `fxeventhandler`, `fxtarget`, FX keys, FX play
+## 41. FX dispatch, feedback components, and ActionGraph VFX
 
-**FACT (partial)** (executable and shipped-data evidence, with items still open).
+**FACT (partial)** (executable disassembly of `avengers.exe` and shipped bytes). Particle asset layout (`7:32`, emitter modules, 31-entry BGRA LUT) is in **§24.2**.
 
-- **`fxeventhandler` component** (hub key `0xbac5a9aa`):
- - event table entries **0x30** bytes
- - handler entries **0x28** bytes
- - triggers **0x38** bytes
- - conditions **0x18** bytes
-- **`fxtarget` component** (hub key `0xd405b931`): target/binding data for FX.
-- **Move FX key:** `MeleeMove +0x24` selects a handler/event. FX-related timeline events and projectiles also carry FX keys/ids (`projectile +0x4C`).
-- **FX play:** `FUN_141576bf0` = `FXFXAPlay`. FX assets are DTP subtype 32 (`7:32`), particle systems with emitters and curves (§24.2).
-- **FX event namespace:** `prefixed_id("FxEvent", name)`; 15 named events and 80 unnamed events were found in the current census. FX events fire from `7:19` event lists, from ActionGraph nodes, and from timeline events.
-- **ActionGraph (subtype 40):** behavior graphs on FX objects and world objects (**732** node types catalogued across shipped data). Node example: `AGInstanceSetUniformScale`.
-- **FX assets in zones:** `fx_*` zone objects; every FX dependency must be included in the manifest closure (or a declared dependency) to load cleanly and remain portable without external mod packages.
-- **Restyled FX:** always clone FX/projectile objects under new IDs before recolouring (e.g. hue/saturation edits over private copies of `pr_unguided_blast_repulsor`, `pr_unguided_blast_repulsor_charged`, and `pr_ironman_repulsor_beam_shot`). Editing shared stock objects alters Iron Man, Hulk, and other heroes globally.
-- **Example effects:** Iron Man EMP `heroic_g_emp` (move 530, FX key `0x3f18a6df`, 33-entry timeline); the burst-ring visual is not controlled by MeleeMove timeline timing (retiming all 24 non-zero timeline entries by frame//4 kept the blast and electricity, and removed no outer burst ring — it was not from those entries).
+### 41.1 Feedback components and hub keys
+
+| Component | Hub key | Creator / parser | Component index | Vtable |
+|---|---|---|---|---|
+| `fxeventhandler` | `0xbac5a9aa` | `FUN_141ea7d70` / `FUN_141ed52f0` | `DAT_143481a40` | `0x142b9f078` |
+| `fxtarget` | `0xd405b931` | `FUN_141ea7e40` | `DAT_14456b9b0` | `0x142b9f488` |
+| `attachment` | `0xc350680d` | `FUN_1416903b0` → `FUN_1416b1850` | — | `0x142a91c30` |
+| `soundskeletal` | — | `FUN_141626800` | `DAT_143481a8c` | — |
+| `materialswap` | — | `FUN_141393570` | `DAT_143481a7c` | — |
+
+### 41.2 `fxeventhandler` binary layout
+
+Two tables sit at the root of the component DTP:
+- **Event table:** `+0x00` ptr, `+0x08` `u32` count, stride **`0x30`** (inserted into a hash map at component `+0x20`, keyed by entry `+0x00`).
+- **Handler list:** `+0x10` ptr, `+0x18` `u32` count, stride **`0x28`**.
+
+**Event entry (`0x30` bytes):** `+0x00` `u32` event ID; `+0x04/+0x08/+0x0C` entity selectors (`0` = `context[0]`, `1` = owner object, `2` = `context[1]`, else `component + 8`; `+0x08` primary, `+0x0C` secondary, `+0x04` third); `+0x10` mode byte (`0`/`1`, only reached if no handler matched); `+0x18` trigger array ptr; `+0x20` trigger count.
+
+**Trigger record (`0x38` bytes):** `+0x00/+0x08` condition array (`0x18` B each); `+0x10/+0x18` sub-block array (`12` B each: `{key +0, value +4, flags +8}` — `flags == 0` in all `5,626` shipped corpus entries); `+0x20` mode (`0` = `FUN_141648d20` creates a `cdc::SoundOwner`, `1` = `FUN_141627410`, `3` = `FUN_1416381c0`); `+0x21` flags (bit `0` = create attach handle); `+0x22` socket mode (`1`/`2`; **skipped** on the `FUN_141f02de0` path because `param_3 = &local_378` is non-null); `+0x24` `u16` socket/bone ID; `+0x28` relocated ptr to an internal sound/effect definition record (`+0x10` → `SoundOwner +0x71`, `+0x38` `u32` ID; record layout **OPEN**).
+
+**Condition block (`0x18` bytes, `FUN_141eb2830`):** `+0x00` invert flag; `+0x04` type (`0` = always true, `1` = subtype call, `2` = numeric compare, `3` = state count); `+0x08` subtype; `+0x0C` `s16` arg; `+0x10` arg; `+0x14` `f32`.
+
+**Handler entry (`0x28` bytes):** `+0x00` enabled; `+0x04` `u32` event ID; `+0x08` locator (`0x00620001` on heroes); `+0x0C` required nonzero (`FUN_141ec7760`); `+0x0D` resolve mode; `+0x0E` filter enable; `+0x10` target mode (`1` = same owner, `2` = different); `+0x18/+0x20` `u32` ID filter list.
+
+- **Corpus (`12` vanilla PC heroes + unofficial Spider-Man port mod):** `90` distinct event keys (`52` shared by all `13`; event counts range from `52` on Iron Man/Kamala/Hulkbuster to `74` on Hulk, `213–279` triggers). Every hero shares the exact same **2** handlers: **`0xae770c65` (`HeavyMeleeHit`)** and **`0x6e691977` (`LightMeleeHit`)**.
+- **Weapon/projectile objects:** carry their own `fxeventhandler` tables with **0 handlers** (`1–4` events each, e.g. `wp_ironman_repulsor`, `pr_unguided_blast_repulsor`, `pr_hammer`).
+
+### 41.3 Dispatch (`FUN_141f02de0`) and named `FxEvent` keys
+
+1. Look up `event_id` in the component hash map (`+0x20`) and resolve primary/secondary/third entities.
+2. Find an enabled handler (`FUN_141ec8480`).
+3. Evaluate each trigger's conditions (`FUN_141eb2830`); if secondary entity is nonzero, call `FUN_1416a7910(trigger + 0x20, secondary, &local_378, context + 0x1c)`.
+4. Match the trigger's 12-byte sub-block entry (`FUN_1415813c0`, exact `key` or fallback `key == 0`) and call **`FUN_141576bf0(entity, target, 0, entry+4)`**, which allocates a `0x180`-byte **`cdc::FXFXAPlay`** instance, loads the resource via `FUN_1415af380(id, 1)`, and starts it.
+
+Direct callers from `FUN_141e57e20` (MeleeMove timeline executor): case `0x0E` (grab, payload `+0x24`), case `0x0F` (release, payload `+0x20`), and case `0x17` (payload `+0x1C`).
+
+**All 16 verified `FxEvent` IDs** (`prefixed_id("FxEvent", name)`, lowercased; `DAT_144df0ea8` = `null` sentinel):
+
+| ID | Name | ID | Name |
+|---|---|---|---|
+| `0x34f6f887` | `null` (sentinel) | `0x5b2f0b03` | `CounterMeleeHit` |
+| `0x3f18a6df` | `MeleeHit` | `0x1bd6ed46` | `FinisherMeleeHit` |
+| `0xf7d2ddbd` | `TerrainMeleeHit` | `0x8a83230d` | `GrabHeavyHit` |
+| `0xae770c65` | `HeavyMeleeHit` | `0x315785d7` | `GrabLightHit` |
+| `0x6e691977` | `LightMeleeHit` | `0xe51ecd11` | `LightMeleeFinisher` |
+| `0x84a8cd01` | `ThrownHit` | `0x78a78f2d` | `ShieldMeleeHit` |
+| `0xb48aa81d` | `BeamImpact` | `0x9856d143` | `StunMeleeHit` |
+| `0x2aa25dfd` | `ChargedBeamImpact` | `0x80e677fe` | `BeamImpactPrime` (weapon only) |
+
+The remaining `80` observed event keys are unnamed (**OPEN**).
+
+### 41.4 Melee hit, terrain hit, and projectile impact FX
+
+- **`evMeleeWeaponHit` (`FUN_141e37380`):** does **not** dispatch FX — it sets melee state `4` (`FUN_141e7d1e0`).
+- **`evMeleeTerrainHit` (`FUN_141e370b0`):** dispatches **`move_record +0x28`** (not `+0x24`) through `FUN_141f02de0`. Almost every hero move stores `0x3f18a6df` (`MeleeHit`, absent from hero `fxeventhandler` tables) or `0xf7d2ddbd` (`TerrainMeleeHit`, present in all 13). Iron Man: `625` `MeleeHit`, `10` `TerrainMeleeHit`.
+- **`projectile_exploded` (`FUN_141e40e20`):** is Scaleform UI cleanup (`"removeMovieClip"`), **not** an FX dispatcher. Real projectile impact FX reads **`projectile +0x4C`** (`FUN_141e88f80` → `FUN_141f02de0`; e.g. `pr_unguided_beam_laser +0x4C = 0xb48aa81d` `BeamImpact`). Type-1 projectiles store `0x99` at `+0x4C` (no table contains `0x99`; scanned for condition type 1/subtype 1 to set bit 0 of projectile `+0x1bc`).
+- **Negative finding — Black Widow's *Widow's Bite*:** none of the 7 `widows_bite` move records (`581–582`, `586–590` in `248579`) contain opcode `0x0E`/`0x0F`/`0x17` events or any of her 56 FX event keys; they rely on opcode-1 spawn `0x3cb74` (locator `0xd00f0002`) and/or opcode-7 messages (**OPEN**).
+
+### 41.5 FX timeline stream, cancellation, and stop messages
+
+- **Timeline stream (`FUN_141577130` → `FUN_1416a8b30`):** walks a `0xFFFF`-terminated stream of `u16` entries with stride `(((w >> 0xC) * 4 + 4) & ~7) + 8` (`+0x00` flags: bit `2` skips, bits `4–9` group mask; `+0x02` `s16` time window). Type `w & 3`: `0` → `FUN_1416a7910`, `1` → `FUN_141576670`, `2` → `FUN_1416a7c10` (queued), `3` → `FUN_1416a6130` (queued). Loops via `+0x60` counter and stops via `FUN_1416a3760(resource, 0)` when `+0x62 > 1`.
+- **Stop/cancel messages:** `FUN_141e37720` stops the FX object on **`0xde31c5cc`** or **`0x5583c287`**, clears the slot, and broadcasts **`0x4ecec10f`**; `FUN_141e26ce0` sends **`0xe33500ad`** and stops the FX object at `param_1 + 8` when `*(param_3 + 0x9f) == 0`. Semantic names and exact move-interruption triggers remain **OPEN**.
+
+### 41.6 Supporting components: `fxtarget`, `attachment`, `soundskeletal`, `materialswap`
+
+- **`fxtarget` (36 B):** `+0x00` count (`1`), `+0x08` ptr to entries `{u8 key, u32 count, u32 locators[count]}`. Only three variants exist across 13 heroes: `[1,100,1,3,1,118]` (most heroes), `[1,100,1,3,1,117]` (Widow, Kamala, Kate, Jane), `[1,28,1,3,1,112]` (Hulkbuster). `FUN_141ecd1c0` selects mode `0` random / `1` nearest / `2` farthest.
+- **`attachment` (`0x30` B records, `11–42` per hero):** `+0x00` name string ptr, `+0x10/+0x20` ptr, `+0x28` sub-record count (`0x60` B runtime slots via `FUN_1416b1850`). Holds shared names (e.g. `Artifact_Darkhold`, `Artifact_Draupnir`, `Artifact_HankPymPortalDevice`) plus hero-specific entries.
+- **`soundskeletal` (`0x68` B entries, `23` on Iron Man):** `+0x08` enable, `+0x0C` marker class (`0` `MarkerDetectEnvironment`, `1` `MarkerDetectField`, `2` `MarkerDetectHybridField`, `3` `MarkerEmitField`), `+0x10` index into `entity + 0xC0` (`0x40` stride), `+0x14/+0x18/+0x1C` vec3 position.
+- **`materialswap` (`0x18` B records, `7` on Iron Man):** `+0x00/+0x08` sub-entry array (`0x10` B, sentinel `0xD00FD00F` in shipped data), `+0x10` name string (e.g. `burn`, `cine_eyes`, `wet_hair`, `invisible`, `invulnerable`, `ShootingGlove`, `Damaged_Flight_Material`). Checked by render-type selector `FUN_141691ce0` (type `0xC`).
+
+### 41.7 Feedback ActionGraph nodes (registered in `avengers.exe`)
+
+| Node | Registration | Type ID | Node / Instance size | Pins (in / out) |
+|---|---|---:|---:|---|
+| `FXTargetNode` | `FUN_1410434a0` | `0x350` | `0xC0` / `0x160` | 9 / 1 |
+| `AGInstanceFXNode` | `FUN_14103c730` | `0x137` | `0x58` / — | 8 / 1 |
+| `AGCameraShake` | `FUN_1410390b0` | `0x0C` | `0x50` / `0xC0` | 7 / 1 |
+| `AGSFXMarker` | `FUN_14104fa30` | `0x357` | `0x30` / `0x90` | 6 / 1 |
+| `FXEnableDisableGroup` | `FUN_141043420` | `0x349` | `0x30` / `0x70` | 3 / 1 |
+| `AGMessageReceiveFXDestructionNode` | `FUN_141040ab0` | `0x20F` | `0x48` / `0x80` | 1 / 3 |
+| `AGMessageReceiveFXDestructionShardNode` | `FUN_141040b30` | `0x210` | `0x48` / `0x70` | 1 / 1 |
+| `Shake_ResourceID` | `FUN_141045f20` | `0x1B` | — | separate from `AGCameraShake` |
+
+- `AGCameraShake` (`FUN_14174d500`) writes node floats `+0x30/+0x34/+0x38/+0x3C` to output pins `3/4/5/6` (semantic names **OPEN**).
+- **Vibration is settings-only:** searching all decompiled functions for `Vibration` hits only settings/UI (`GameSettingId_Vibration`, id `10`); no gameplay FX/AG vibration consumer was found (**OPEN**).
+- **Zone closure & restyling:** `fx_*` zone objects and their dependencies must live inside the manifest closure to be portable. Always clone FX/projectile objects under fresh IDs before recolouring (see §24.2).
+- **EMP burst-ring negative finding:** on Iron Man's `heroic_g_emp` (move `530`, FX key `0x3f18a6df`, 33-entry timeline), retiming all 24 nonzero MeleeMove timeline entries by `frame // 4` kept the blast, electricity, and outer burst ring — proving the outer burst ring is not timed by those entries.
 
 ## 42. Intrinsics, heroics, power meter, traversal, forms, flight
 
@@ -1624,9 +1739,11 @@ Observed examples (Iron Man):
 - The **`powermeter`** component drives hero energy meters: heroic charge, intrinsic resource, revive, etc. Heroic activations are moves plus statecontrol gates plus meter spend (opcode `0x13` mode 5 pays type-4 move conditions). Heroics are generally **exclusive** (one active at a time), gated by statecontrol.
 - Hulkbuster is a separate object (zone 821, own hub/skeleton), not a form of Iron Man in data terms. Kamala uses form groups in her moveset profile/statecontrol. Iron Man has flight branches (the flyer shell).
 - Historically the game's "powder meter" (the intrinsic resource) was traced with hit/damage events (opcodes and meter events opcode 0x13) and `powermeter` DTP rows. Iron Man `7:250811`: 20,464 B raw = 16,928 B body + 3,536 B relocations; **33 meter entries**.
-- **Hero name string:** `ReadHeroCharName` reads the `powermeter` DTP row 11 `+0xB8` character string (rows 12/13 `+0xB8`, row 25 `+0x98` also carry it). In stock Iron Man this string is `"Ironman"`; enemies read as `"Default"` and are rejected. This string is the canonical owner-name identifier separating playable heroes from enemies (`"Default"`).
+- **`PowerMeter` record layout:** `+0x00/+0x08` points to **`0xF8`-byte records**. Heroic UI kinds `0–2` at `+0x8C` use default icon `+0xC8` with ordered variants `+0xD8/+0xE0`. The intrinsic UI path reads `+0x98` for `SetCharacterUI`. Meter HUD state is driven by `AGInstancePowerMeterUINode` (type `0x16b`, `0x38` bytes, vtable `0x142aa1c60`, execute `FUN_14179e150`): bits `0–6` update the `0x24`-byte UI entry flags (`+0x1C`/`+0x1D`, including `HideBurndown` at `FUN_1422ce860`).
+- **Hero name string:** `ReadHeroCharName` reads the `powermeter` DTP row 11 `+0xB8` character string (rows 12/13 `+0xB8`, row 25 `+0x98` also carry it). In stock Iron Man this string is `"Ironman"`; enemies read as `"Default"` and are rejected. This string is the canonical owner-name identifier separating playable heroes from enemies.
+- **Arc Tempest example (Thor/Jane):** selector `410` reads melee `+0x175` + flag index; opcode `19` op `1` uses meter key `0x9abfbb50` on release. Runtime fields (`0x38` stride): `+0x2c0` progress, `+0x2dc` timestamp, `+0x2e4` charges, `+0x2e5` capacity, `+0x2e6` readiness. Iron Man state `482` adds slot `0x1a1` and callback `92` for `FlightEnergy`.
 
-### 42.2 PowerMeter cloning pattern — FACT (offline)
+### 42.2 PowerMeter cloning pattern *(custom-mod example)* — FACT (offline)
 
 Cloning stock Iron Man `7:250811` (20,464 B raw) for a custom hero demonstrates the exact owner-string layout:
 - Body offsets `299..305` hold the null-terminated character name (`Ironman\0` → e.g. `Wasp\0\0\0`), keeping size, layout, and relocation table identical.
@@ -1669,7 +1786,7 @@ Cloning stock Iron Man `7:250811` (20,464 B raw) for a custom hero demonstrates 
 
 - Purchase costs are **not** stored inside the GPCD skill record. They live in `globaltraitdata` DTP `7:1140227`: **5,601 records**, stride **`0x260`** (array pointer at body `0x2CB8 + 8`).
 - Record fields: `+0x00` trait hash, `+0x24` category, `+0x48` cost A (regular skill points), `+0x4C` cost B, `+0x54` requirement index (`0xFFFFFFFF` = none), `+0x58` resource amount, `+0x60` resource ptr, `+0x7C` trait gate, `+0xA0`/`+0xA8` extra traits, `+0x248` licence hash.
-- Cost distribution across all 5,601 records: `5,005 × (0, 0)`, `595 × (1, 0)`, `1 × (99, 0)`. Among the 129 copied Iron Man/Wasp skill nodes, 20 active skills (category 13) cost 1 point; the rest cost 0.
+- Cost distribution across all 5,601 records: `5,005 × (0, 0)`, `595 × (1, 0)`, `1 × (99, 0)`. Among Iron Man's 129 stock skill nodes (also copied by the Wasp custom mod), 20 active skills (category 13) cost 1 point; the rest cost 0.
 - **Open live check:** on-screen rendering and purchase/save persistence of modified skill trees are **OPEN** (one modified text+icons build reached rotating loading tips and exited with code 5; the root cause of the earlier infinite load remains unresolved).
 
 ## 44. Outfits, appearance, materials, UI, audio, localization
@@ -1681,7 +1798,7 @@ Cloning stock Iron Man `7:250811` (20,464 B raw) for a custom hero demonstrates 
 - Hero variants live in the roster record variant array (`+0x170`, entries **0xB8**, `+0x08` u16 zone id). Each variant points into a zone/outfit setup.
 - **AppearanceOutfitEntry:** stride **0x1C bytes** (outfit slot records: outfit id, mesh/material/icon refs, flags).
 - **Equip vs preview:** the virtual equip function is at RVA **0x22F2070**. Roster-selection slot 52 (`RVA 0x233E820`) is **preview-only** and does not equip the outfit. Use the equip path for real outfit changes.
-- **Mod outfit gate:** archive id ≥ 12 content is gated in the outfit/mesh path. It requires a `charactermesh__…` path and an active outfit entry. A new mesh must follow the `charactermesh__<hero>__<slot>__<part>__<part>__versionNN` naming pattern (example Wasp body: `charactermesh__kate_bishop__bodysuit__body__body__version02`), be listed in the outfit entry, and be equipped. This gate is why a plain mesh swap sometimes shows nothing.
+- **Mod outfit gate:** archive id ≥ 12 content is gated in the outfit/mesh path. It requires a `charactermesh__…` path and an active outfit entry. A new mesh must follow the `charactermesh__<hero>__<slot>__<part>__<part>__versionNN` naming pattern (example from the Wasp custom mod reusing Kate Bishop's mesh: `charactermesh__kate_bishop__bodysuit__body__body__version02`), be listed in the outfit entry, and be equipped. This gate is why a plain mesh swap sometimes shows nothing.
 - **Outfit card art:** referenced through UI resource paths and texture ids. Hero list cards use the roster inline string at `+0x40/+0x48` and the card text at `+0xD8`; outfit cards use `globaloutfitdata` (DTP `1138808`), outfit records, and `catalog` nodes. There is **no `+0x218` icon field** in the roster record.
 - **UI puppet identity:** the armor-display / UI preview puppet reads the character base zone at `character +0x08`. If cloned UI puppet objects keep the donor hero's base zone (e.g. `2278` Iron Man instead of the custom hero's zone), the preview puppet renders the wrong hero identity. New type-17 string IDs should avoid colliding with stock IDs (use IDs `> 32541`, or above `60000` for full isolation).
 - **Material slot count:** reusing a body mesh with a different material slot count than the template truncates or mismatches slots (e.g. Iron Man MarkIVIconic has 21 material slots, Kate Bishop's suit has 24).
@@ -1719,7 +1836,7 @@ Cloning stock Iron Man `7:250811` (20,464 B raw) for a custom hero demonstrates 
 
 ## 46. Custom characters: verified rules and live experiments
 
-This chapter consolidates the engine rules and live-game findings discovered while building and testing custom playable heroes. All rules are stated in terms of *Marvel's Avengers* game data and executable behavior — no external SDK or runtime tool is required to apply them.
+This chapter consolidates the engine rules and live-game findings discovered while building and testing **custom-hero mods** (none of the custom IDs or mod builds below are part of vanilla *Marvel's Avengers*). All rules are stated in terms of game data and executable behavior — no external SDK or runtime tool is required to apply them.
 
 ### 46.1 Design rules
 
@@ -1740,7 +1857,7 @@ Status legend: **PROVEN** = observed in the running game; **EXE** = read in `ave
 | 4 | Multi-block CDRM resources must be appended at EOF with no trailing zeros inside `loc.size`; rewrite both manifest location and TIGER directory row | PROVEN | Live tests 3/3B (crash) vs 3C/3E |
 | 5 | Timeline sharing (copying count `+0x00`, pointer `+0x08`, and FX key `+0x24` from a shipped record in the same table) produces blast + body electricity | PROVEN | Live test 3C |
 | 6 | Swapping a bank entry's `7:19` event list fires camera shake / explosion events | PROVEN | Live test 3E |
-| 7 | A new type-2 clip with ID `< 150000` declared in the hero DRM plays even when its manifest index comes after the bank | PROVEN | Live test 1 (clip `149001`) |
+| 7 | A new type-2 clip with ID `< 150000` declared in the hero DRM plays even when its manifest index comes after the bank | PROVEN | Mod live test 1 (synthetic clip `149001`) |
 | 8 | Keep `man_bubble_shield` first in Iron Man-derived DRM dependencies | PROVEN | Crash testing on dep order |
 | 9 | AnimLib bank initialization is one-shot; any clip not resident when the bank initializes becomes `-1` forever | EXE | `FUN_1412f7560` / `FUN_1415b0d30` |
 | 10 | Clips from another hero play through a cloned bank (retargeting works across humanoids; bone coverage example: Hulk→Cap 79/84) | PROVEN | In-game Widow→Iron Man bank transplant |
@@ -1760,9 +1877,9 @@ Status legend: **PROVEN** = observed in the running game; **EXE** = read in `ave
 | 24 | Patching a resource requires updating manifest `body_size`, `ref_size`, and a free `decomp_offset`, plus 16-byte padding + `NEXT`; any payload longer than declared triggers "Error while reading game data" | DATA + OBSERVED | 306-byte-over build crashed on load |
 | 25 | A chained hit must keep its template's previous-move list, not only the authored hit; `<template>_close` is the opener picked first near a target (Iron Man light; Cap and Winter Soldier heavy) | PROVEN | Confirmed in-game (chain restarted at hit 1 without it) |
 
-### 46.3 Case study: Wasp (flyer shell + transplanted melee bank)
+### 46.3 Custom-mod case study: Wasp *(not vanilla)*
 
-Concrete IDs from a custom-hero build using Iron Man's flyer shell with transplanted Black Widow melee animations:
+Concrete IDs from a **custom-hero mod** (not shipped in the game) built on Iron Man's flyer shell with transplanted Black Widow melee animations:
 
 - **Roster identity:** `AV1_Wasp`, hero number `0x08`, `hero_id = 1599128512` (`0x5F50C3C0`), `key4 = 0x801908e3`, `+0x108 = 0`, `+0x11C = 1`, object `21984`, roster index `13` (in a 14-row table). Body mesh follows the mod-gate pattern (`charactermesh__kate_bishop__bodysuit__body__body__version02`).
 - **Animation path:** `animated` `13052597` (`c2` ref at `+0x1C90` → character graph `13052822`, bank override at `+0x1C98` = `13052823`, graph `c1` refs into pool `13052821`). Private bank `13052823` carries `1,094` rows; rows `1060–1093` serve move slots `635–668`. Editing fragments `49`/`1060` alone did nothing because the active path ran through the character graph and private bank.
@@ -1777,13 +1894,13 @@ Concrete IDs from a custom-hero build using Iron Man's flyer shell with transpla
 Game-engine paths useful when tracing a hero at runtime:
 
 - **Local-player node:** `AGInstance1stLocalPlayerNode` vtable at RVA `0x2A9EC68`, slot 1 → `0x1797890` → calls `0x1D8F960`; data at RVA `0x4DE1E70`, pointers at `+0x620` and `+0x3490`; component index RVA `0x321D98C`; active provider via `0x13A76A0`.
-- **Owner distinction:** `PowerMeter` row 11 `+0xB8` returns the hero name string (`"Ironman"`, `"Wasp"`, …) while enemies return `"Default"`. Checking both the generation-checked local-player handle and this name prevents confusing remote/AI actors with the local hero.
+- **Owner distinction:** `PowerMeter` row 11 `+0xB8` returns the hero name string (`"Ironman"`, or e.g. `"Wasp"` in a custom mod) while enemies return `"Default"`. Checking both the generation-checked local-player handle and this name prevents confusing remote/AI actors with the local hero.
 - **Move dispatch:** `FUN_141e7c720(component, u16 move_index)` starts a melee move; active selector index sits at `0x1A99EB0`; hit registry sits at `0x1DD4F90`.
 - **Observed live limits:** slot `454` = back evade; `505` = vault start. Scale setter `RVA 0x1B109C0` scales rendered transforms (`0.25×`–`50×` observed), while camera controllers sit at `0x1A5B9C0` (`ExplorationCameraController`) and `FUN_141A68BB0` (`AimCameraController`).
 
-### 46.5 Live experiment record (in-game tests)
+### 46.5 Mod live-experiment record
 
-**LIVE TRACE** (static analysis followed by in-game tests):
+**LIVE TRACE** (custom-mod tests run against the PC game):
 
 | Test | Change | Result |
 |---|---|---|
@@ -1818,7 +1935,7 @@ Spider-Man shipped only on PlayStation (PS4 final build `1.000.055`, `CUSA14030`
 
 Key IDs and verified translation results for Spider-Man's web ribbons (skinned variants remain **OPEN**):
 
-- **Assets:** web mesh `4074802`; materials `4074331` and `4073912`; 8 assembled shader libs `323633–323640` (Pass 1–4 VS/PS pairs); VS templates `292230–292239`; PS templates `290270–290273` and `296891–296898`.
+- **Assets *(from the unofficial PS4→PC port mod)*:** web mesh `4074802`; materials `4074331` and `4073912`; 8 assembled shader libs `323633–323640` (Pass 1–4 VS/PS pairs); VS templates `292230–292239`; PS templates `290270–290273` and `296891–296898`.
 - **Textures:** swirl displacement `101993` (VS `t0`, sampler `s11`); silk `191276` (`t0`/`s0`). VS template `292236` Entry 9 (Entry 10 = dual-quaternion) maps to PS4 shader `179769`.
 - **Interface match:** PC shader `292238` and PS4 shader `163107` **are** the same program (an earlier claim that they differed is **RETIRED**). After deriving the attribute map from `292238` and applying the StreamDecl remap to `NORMAL0`, entries `0` and `8` match bit-for-bit in WARP stream-out checks.
 - **Skinning root cause:** skin weights were being flushed to zero as denormals (`attr1` never carried `255`); fixing integer transport made weights and bone indices bit-exact.
@@ -2003,7 +2120,7 @@ Addresses are for the Steam PC build 2.8.2 (`avengers.exe`, image base `0x140000
 | Animated layer slot | `0x10`; bank id at `+0x08`; eager flag `+0x0C` | Animated comp |
 | Layer selection record | `0x38`; host id u16 `+0x00`; kind `+0x02`; key `+0x10` | Animated comp `+0x70` |
 | Bank entry | stride `0x20`: clip id `+0x00`, runtime id `+0x04` (`−1` on disk; resolved or `0xFFFFFFFF`), event list `+0x08`, flags `+0x18` | AnimLib/bank |
-| MeleeMove record | `0x428` bytes; event ptr `+0x08`; parent `+0x10`; FX key `+0x24`; damage ref `+0x3C`; condition-0x1C key `+0x168`; name `+0x180`; previous list `+0x248`; group `+0x3DC` | 7:109 |
+| MeleeMove record | `0x428` bytes; event ptr `+0x08`; parent `+0x10`; `+0x24` (copied with timeline) / **`+0x28`** (`evMeleeTerrainHit` `FxEvent` ID); damage ref `+0x3C`; condition-0x1C key `+0x168`; name `+0x180`; previous list `+0x248`; group `+0x3DC` | 7:109 |
 | DamageInfo | body 800–884 B; fields `+0x08, +0x0C, +0x1C, +0x78, +0x8C` (`+0x110` element is a guess); 10 slot-6 fixups at `+0x178+0x1C·k` | Subtype 80 |
 | FSB5 offset | `+0x14` in type 6 | FSB5 wrapper |
 | Nesh | magic `Nesh`; see §20.2 for header/chunk layout (corrected: header `0x130`; mesh header `0x78`; part `0x70`) | Subtype 27 |
@@ -2013,11 +2130,11 @@ Addresses are for the Steam PC build 2.8.2 (`avengers.exe`, image base `0x140000
 | Save | AES-128; salt `25 E2 E3 53 51 54 76 9D` + 8-byte seed; `CryptDeriveKey 0x6801`; CRC-64 trailer (8 B); `0xDEADBEEF`; max `0x1000000` | Saves |
 | Hero numbers free | `0x05, 0x08, 0x09, 0x0A, 0x0C`; `0x0E` hangs | Roster |
 | Archive package IDs | `1` base, `10` update1, `11` update2, `≥12` mods (`20` Spider-Man port example) | Archives |
-| Key DTP IDs | Roster `7:1133877`; `globaltraitdata` `7:1140227`; `globalenhancementdata` `7:1444609`; `globaloutfitdata` `7:1138808`; input `7:1127155`; localization `7:91385`; Iron Man PowerMeter `7:250811` | Global tables |
+| Key DTP IDs | Roster `7:1133877`; `globaltraitdata` `7:1140227`; `globalcharacterstatdefines` `7:1140222`; `globalenhancementdata` `7:1444609`; `globaloutfitdata` `7:1138808`; `globalsuitcase` `7:76632`; `globalgeardata` (`DAT_144d96e80`); input `7:1127155`; localization `7:91385`; Iron Man PowerMeter `7:250811` | Global tables |
 
 ## 50. Per-hero data reference
 
-Measured from Steam PC update 2 (archive 11) and Spider-Man port archive 20. Component-level IDs (meleemove, animated, statecontrol, movesetprofile, powermeter, character) are in §29.1.
+Measured from Steam PC update 2 (archive `11`), plus `AV1_SpiderMan` from the **unofficial PS4→PC port mod** (archive `20`; **not** vanilla PC assets). Component-level IDs (meleemove, animated, statecontrol, movesetprofile, powermeter, character) are in §29.1.
 
 | Hero | Hero id | Roster index | Zone | Hub | Skeleton | Bones | n / id40 / swaps | Model ref (DNADB) | Move records |
 |---|---|---:|---:|---:|---:|---:|---|---|---:|
@@ -2031,14 +2148,14 @@ Measured from Steam PC update 2 (archive 11) and Spider-Man port archive 20. Com
 | AV1_KateBishop | `0x2DA4FF48` | 7 | 2992 | 2719495 | 2719473 | 446 | 411 / 187 / 38 | 2719477 | 599 |
 | AV1_Hawkeye | `0x7A088835` | 8 | 5781 | 2720140 | 1937774 | 417 | 417 / 190 / 30 | 1937777 | 581 |
 | AV1_Black_Panther | `0x6398030A` | 9 | 5782 | 2717720 | 3840359 | 428 | 428 / 211 / 29 | 3840362 | 715 |
-| AV1_SpiderMan (port) | `0xB6525ABD` | 10 | 17204 | 4070160 | 4070690 | 502 | 502 / 0 / 30 | 4074726 | 581 |
+| AV1_SpiderMan *(unofficial port mod)* | `0xB6525ABD` | 10 | 17204 | 4070160 | 4070690 | 502 | 502 / 0 / 30 | 4074726 | 581 |
 | AV1_Jane_Foster | `0xE043F72F` | 11 | 21714 | 3895981 | 3899422 | 409 | 409 / 0 / 39 | 3899425 | 553 |
 | AV1_WinterSoldier | `0x2242DC4F` | 12 | 9005 | 2720252 | 2718943 | 424 | 424 / 0 / 29 | 2718946 | 601 |
 
-Rest-pose heights (max Z): Hulk 283.46, Widow 168.47, Iron Man 180.00, Captain America 182.72, Thor 183.15, Kamala 169.21, Hulkbuster 353.69, Kate 167.86, Hawkeye 181.62, Black Panther 182.00, Spider-Man 181.18, Jane Foster 167.18, Winter Soldier 181.85. `Model ref` lists the **type-12 DNA database ids**, not meshes. For Wasp, the port, and the newer heroes, the roster index is the PC record index; Spider-Man's record already exists in vanilla PC (index 10) and only becomes playable through the port's 14-byte patch.
+Rest-pose heights (max Z): Hulk 283.46, Widow 168.47, Iron Man 180.00, Captain America 182.72, Thor 183.15, Kamala 169.21, Hulkbuster 353.69, Kate 167.86, Hawkeye 181.62, Black Panther 182.00, Spider-Man *(port mod)* 181.18, Jane Foster 167.18, Winter Soldier 181.85. `Model ref` lists the **type-12 DNA database IDs**, not meshes. Spider-Man's roster row (`index 10`) already exists in vanilla PC (locked with no PC licence) and only becomes playable through the unofficial port's 14-byte patch.
 
 - **Move counts by type:** every hero table has 4 switches; category breakdown (records, groups, templates, moves, with damage) is in §34.3.
-- **Spider-Man** hub and components are in §29.1; his archive is package 20 (`spiderman.drm`).
+- **Spider-Man**'s roster row (`10`, `0xB6525ABD`) is locked in vanilla PC (no licence). The zone, hub, skeleton, model, and move numbers above come from the **unofficial PS4→PC port mod** (archive `20`, `spiderman.drm`); full component IDs are in §29.1.
 
 ## 51. Open questions and retired claims
 
@@ -2054,7 +2171,7 @@ Rest-pose heights (max Z): Hulk 283.46, Widow 168.47, Iron Man 180.00, Captain A
 
 **Animation and rigs**
 
-- Remaining route-1 batch channel factor table (`DAT_1432267c0` initializer not located); route-0 skipped 4-byte word at `+0x78`; route-0 value selectors 2 and 3 (unverified against shipped assets); additive layers, masks, blends, nested/indirect tracks, event sync.
+- Route-0 skipped 4-byte word at `+0x78`; route-0 value selectors 2 and 3 (unverified against shipped assets); additive layers, masks, blends, nested/indirect tracks, event sync.
 - Fragment properties beyond slot/loop/speed (root alignment, sync id, tri-state); why 7 hosted-root slots in Widow/Kate/Spider-Man resolve out of range, and why 19 Spider-Man clip IDs have no type-2 section; live effect of the 8,974 empty (`0xFFFF`) corpus fragments.
 - Whether skeleton `+0x30/+0x40` `u16` IDs name the same bone across rigs.
 - Facial RigLogic (subtype `126`) and blend-shape authoring details; Enlighten (type `13`) layout.
@@ -2101,16 +2218,18 @@ Rest-pose heights (max Z): Hulk 283.46, Widow 168.47, Iron Man 180.00, Captain A
 | "Shared effects are fine to edit for one hero" | Shared edits change stock heroes (Iron Man shots, Hulk rock). Use private copies under the hero's own ids |
 | Incorrect hero IDs from early PS4 notes (Spider-Man `0x51E2E44D`, Kate `0x75935F92`, Kamala `0x651BE799`, Hawkeye `0xDF4B43CE`, Black Panther `0xA0061A2A`, Jane `0x3BF2F5AC`, Winter Soldier `0x656E63F2`, Widow `0x642DC381`, Thor `0x2320EFE9`, Hulk `0xE626572D`) | Wrong for PC. Correct PC ids are in §28.2; only Iron Man, Captain America, and Hulkbuster matched |
 | Roster record has an ownership mask at `+0x210?` and icon refs at `+0x218`, `+0x220..` | No such record fields. The ownership mask is a separate **u64 indexed by roster index** (owner `+0x340`, build `FUN_141dae330`, max 64 heroes). UI uses `+0x18` name SID, `+0xD8` card text, `+0x40/+0x48` card art |
-| Vanilla PC roster has no Hulkbuster row; Wasp is at "native roster number 10" | Vanilla PC has **13 records**: indices 0–12 with Hulkbuster at 6 and Spider-Man at 10 |
+| Vanilla PC roster has no Hulkbuster row; Wasp is at "native roster number 10" | Vanilla PC has **13 records**: indices 0–12 with Hulkbuster at 6 and the locked `AV1_SpiderMan` row at 10 (Wasp is a custom mod, **not** in vanilla PC) |
 | `MeleeMove +0x168` is a name hash / default state-graph id | The stored record's `+0x168` is a u32 **condition-0x1C / animation key** (no `str_hash32` match; 227/257 used by a 0x1C condition); the live component's `+0x168` is a u16 index |
 | The skeleton has a global bone id at bone `+0x30`; `id40` is a secondary id space | No such bone field. Bone record `+0x30` is not a global id; `+0x30`/`+0x40` in the skeleton **header** are pointers to `u16` id arrays (`n30`, `n40`). Whether ids name the same bone across rigs is **OPEN** |
 | Type 13 is a collision mesh | Type 13 is **Enlighten**; there is no collision-mesh section type |
 | Sound chain `7:19 → 7:113 → 7:13 → type 6 FSB5` is proven | Not proven: no type-7 resource has a typed reference to type 6; earlier matches were id collisions; only 12 statecontrol slot-5 ids are unambiguous type-6 references |
 | Opcodes 4 and 5 are both time windows; opcode `0x16` is a settled custom host layer | `4` opens a window, `5` closes it; `0x16` is traced as a callback in `FUN_141E57E20`, conflicting with the earlier host-layer claim (**OPEN**) |
 | Fragment node reads `bank_id` at node `+0x10` and `frag_idx` at props `+0`; machine `+0x18` is the initial state; root `+0x08` is always the machine | Node `+0x10` stores the **context**; bank = root entry override or `*(u32*)root`; slot is `u16` at props `+0`. Machine `+0x18` is unknown; root `+0x08` is a machine in only 15/34 Iron Man graphs |
-| State graph fragment edit alone changes the animation; 7:19 lists are sorted by frame | Editing fragments 49/1060 alone did nothing on Wasp (real path runs through `animated` → character graph 13052822 → bank 13052823). `7:19` events are not sorted by frame in 1,274 lists |
+| State graph fragment edit alone changes the animation; 7:19 lists are sorted by frame | Editing fragments 49/1060 alone did nothing in the Wasp custom-mod test (real path ran through `animated` → character graph `13052822` → bank `13052823`). `7:19` events are not sorted by frame in 1,274 lists |
 | Relocation applier is RVA `0x15A9240` | The applier is `FUN_1415abec0`, RVA `0x15ABEC0` |
 | LocalString decode step 2 subtracts `0x21` | `FUN_14172dba0` **adds** `0x21` (mod 256); verified across 99/99 distinct encoded bytes |
+| Definition 0 and 1 selector 31 share the `ActionRequested` factory; Iron Man def 0 transition `1519` is "true while LB+RB is not held" | Every hero's definition 0 is kind `0`, which registers **no** `ActionRequested` factory — missing factories fall back to constant-TRUE `FUN_142005510`, so inverted factory-31 descriptors permanently block |
+| Route-1 animation factor table `DAT_1432267c0` has no known initializer | `0x141023180` populates `factor[k] = float32(1 / (2^width[k] - 1))` |
 
 ## 52. How to verify and reproduce
 
