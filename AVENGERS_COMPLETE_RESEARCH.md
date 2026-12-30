@@ -773,6 +773,150 @@ Earlier notes claimed a proven chain `7:19 → 7:113 → 7:13 → type 6 FSB5 �
 - **Material slot mapping for copies:** when cloning a suit, the material-index mapping from the template must match one-to-one (e.g. Iron Man MarkIVIconic has 21 material slots while Kate Bishop's suit has 24). A slot-count mismatch between template and body fails binding.
 - Unofficial port note: in the classic Spider-Man PS4→PC body port mod, the material slot limit truncated extra slots. Check material slot count when reusing any body mesh.
 
+### 19.2 Layered suit materials and swatches
+
+**FACT (offline)** unless marked otherwise: read from shipped materials and their pixel shaders, not from a running game.
+
+Most hero suits are not painted as one big texture. A **layered material** combines two kinds of texture:
+
+- **Outfit maps**, made for one outfit and laid out on its UVs (tiling 1): a layer mask that says which layer goes where, a colour map, a normal map and a shading mask.
+- **Swatches**, small tiles of leather, cloth, scratches or grunge that repeat many times over the suit. Many heroes share the same swatch ids.
+
+Browse all 868 swatch sets with pictures: [swatch gallery](swatches/index.html). The same data for scripts: [swatches.json](swatches/swatches.json).
+
+- **What was scanned:** 969 hero body-mesh DRMs with 5,491 materials. They use 1,482 swatch textures.
+- **What a set is:** textures that appear together in at least 85% of the same materials. A set is our grouping, not a game structure. One layer can need two sets (the Thor Ragnarok leather is S0036 + S0043).
+- **Where the tiling is stored:** the shader multiplies the UVs by a material constant (`+0xF0` block). The f32 at `+0x0C` of a texture slot repeats that number. In pass 4 of 3,655 materials the two agree in 35,194 of the 35,735 slots that could be traced (98.5%); another 5,150 slots could not be traced.
+- **Exception:** a slot value of `0.004` is not a tiling. Read the constant instead.
+- **To change the tiling, change the constant.** That the slot value alone changes nothing on screen is a **HYPOTHESIS**; its purpose is **OPEN**.
+
+Slot names used here and in the gallery come from tracing the pixel shader with VISION:
+
+| Slot | What the tile does |
+|---|---|
+| `surface` | Roughness and weave relief. Bright yellow, green or cyan tiles are packed data, not colours |
+| `normal` | Bumps |
+| `base_color` | Colour, which the material then tints |
+| `secondary` | Extra shading. To switch it off use a white texture (`73129`), not black |
+| `mask` | Scratches, dirt, grunge |
+
+### 19.3 How to use a swatch
+
+The easiest way is to copy a game material that already works and swap its tiles.
+
+1. **Pick a set** in the gallery and note its texture ids, slots and tiling.
+2. **Copy a layered material** and give the copy a new id. Thor's Ragnarok vest `10:3895431` (`charactermesh__thor__ragnarok_o17__body__body__default`) is a good start; its layers are listed in §19.4.
+3. **Replace every outfit map** with your own. A map left from the donor shows the donor's UV pattern on your suit.
+4. **Swap the swatch ids slot for slot:** surface for surface, normal for normal, colour for colour. Do it in every pass that lists the old id.
+5. **Set the tiling constant** of that layer. Start with the set's usual tiling. If the texture density of your UVs differs: `your tiling = donor tiling x donor UV density / your UV density`, with density in UV units per centimetre of surface.
+6. **Declare every swatch** you use in the DRM that holds the material (§19.1, §12).
+7. **Check it in game.** The gallery ball does not show final size, colour or shine.
+
+Example: canvas (S0019) on the base layer of the vest, written for VISION's `mod.json`. Names in capitals are your own textures.
+
+```json
+{
+  "name": "my_canvas",
+  "copy_of": 3895431,
+  "textures": {
+    "174364": "MY_LAYER_MASK",
+    "174360": "MY_COLOUR",
+    "174362": "MY_NORMAL",
+    "174336": "MY_SHADING",
+    "99694": 85130,
+    "99578": 85099,
+    "99210": 85129
+  },
+  "params": { "pass4.c14.xy": [10.0, 10.0] }
+}
+```
+
+Common problems:
+
+| You see | Likely cause |
+|---|---|
+| Strange shapes or a ghost pattern | An outfit map of the donor is still in use |
+| Weave far too large or too small | Tiling copied without correcting for UV density |
+| Bright yellow or green cloth | A packed `surface` tile was put in a colour slot |
+| Flat black | A `secondary` tile replaced with black, or a layer mask whose smaller mips lost their colour channels |
+| Right texture, wrong shine | Roughness offset of that layer (`pass4.c20.x` for the vest's base layer; higher is more matte) |
+
+### 19.4 Worked reference: Thor Ragnarok vest `10:3895431`
+
+**FACT (offline)** for ids, constants and tilings (pass 4). The mask channels were measured offline by rendering with the game's shader.
+
+| Layer mask (`174364`) | Layer | Surface / normal / colour | Tiling constant | Shipped tiling |
+|---|---|---|---|---|
+| all channels 0 | layer2 (base) | `99694` / `99578` / `99210` | `c14.xy` | 15 |
+| red | layer3 | `86564` / `86595` / `86597` | `c9.xy` | 10 |
+| green | layer5 | `83529` / `83395` / `73129` | `c10.zw` | 9 |
+| blue | layer1 | `104091` / `104095` / `104050` | `c12.zw` | 15 |
+| alpha | layer4 | `86564` / `86595` / `86597` | `c11.zw` | 3 |
+
+- **Outfit maps to replace:** `174364` layer mask, `174360` colour, `174362` normal, `174336` shading. For a part made of one material, use a layer mask that is 0 in all four channels, alpha included.
+- **Colour:** the base layer takes its colour from the colour map `174360`. The other four layers ignore that map and use tints: layer1 `c0`, layer3 `c2`, layer4 `c3`, layer5 `c4`.
+- Layers 3 and 4 share the same ids, so swapping by id changes both.
+- **PLAYER CONFIRMED** on a custom suit using this material with S0036 + S0043 and its own colour map: "the top is maybe a bit too shiny. but the swatch looks good". Raising `c20.x` makes it more matte.
+
+### 19.5 Common swatch sets
+
+Descriptions come from looking at the tiles, except where the table says **Seen in game**. The other sets are in the [swatch gallery](swatches/index.html).
+
+#### Leather and suede
+
+| Preview | Set | Looks like | Texture ids | Usual tiling |
+|---|---|---|---|---|
+| ![S0036](swatches/previews/S0036.jpg) | [S0036](swatches/index.html#S0036) | fine pebbled leather grain (Thor Ragnarok vest), goes with S0043. **Seen in game:** With S0043 on another suit: reads as real leather. | `99694` surface, `99578` normal | 10, 15, 25 |
+| ![S0043](swatches/previews/S0043.jpg) | [S0043](swatches/index.html#S0043) | brown leather colour (Thor Ragnarok vest), goes with S0036. **Seen in game:** With S0036 on another suit: reads as real leather. | `99210` colour | 10, 25, 20 |
+| ![S0011](swatches/previews/S0011.jpg) | [S0011](swatches/index.html#S0011) | chunky brown leather (Captain America Endgame). **Seen in game:** Chunky flakes; rejected as leather for another suit. | `84975` surface, `84942` normal, `84958` colour, `84954` secondary | 20, 10, 30 |
+| ![S0015](swatches/previews/S0015.jpg) | [S0015](swatches/index.html#S0015) | dark worn leather, bumpy normal | `81629` surface, `81623` normal, `145339` colour | 10, 15, 20 |
+| ![S0037](swatches/previews/S0037.jpg) | [S0037](swatches/index.html#S0037) | soft suede / felt (Thor default). **Seen in game:** On another suit: looks like felt, not leather. | `122182` surface, `122214` normal, `122232` colour, `122200` secondary | 30, 20, 50 |
+| ![S0042](swatches/previews/S0042.jpg) | [S0042](swatches/index.html#S0042) | tan suede/leather | `122198` surface, `122185` normal, `122259` colour, `87344` secondary | 30, 50, 20 |
+
+#### Cloth and knit
+
+| Preview | Set | Looks like | Texture ids | Usual tiling |
+|---|---|---|---|---|
+| ![S0006](swatches/previews/S0006.jpg) | [S0006](swatches/index.html#S0006) | canvas / fabric, tan colour | `85084` surface, `85093` normal, `85135` colour | 20, 30, 15 |
+| ![S0019](swatches/previews/S0019.jpg) | [S0019](swatches/index.html#S0019) | olive-brown canvas | `85130` surface, `85099` normal, `85129` colour | 10, 20, 30 |
+| ![S0029](swatches/previews/S0029.jpg) | [S0029](swatches/index.html#S0029) | fine basket weave | `85277` surface, `85278` normal, `85279` colour | 40, 30, 50 |
+| ![S0030](swatches/previews/S0030.jpg) | [S0030](swatches/index.html#S0030) | chunky basket weave | `85022` surface, `85146` normal, `85064` colour | 200, 60, 70 |
+| ![S0033](swatches/previews/S0033.jpg) | [S0033](swatches/index.html#S0033) | diagonal twill (denim-like) | `85458` surface, `85580` normal, `85460` colour | 250, 200, 100 |
+| ![S0078](swatches/previews/S0078.jpg) | [S0078](swatches/index.html#S0078) | diagonal twill (Captain America Endgame) | `85260` surface, `85261` normal, `85262` colour | 70, 30, 35 |
+| ![S0041](swatches/previews/S0041.jpg) | [S0041](swatches/index.html#S0041) | diagonal ribbed stripes | `84973` surface, `84972` normal, `84940` secondary | 70, 10, 50 |
+| ![S0027](swatches/previews/S0027.jpg) | [S0027](swatches/index.html#S0027) | knit weave | `85204` surface, `85205` normal, `85207` secondary | 100, 80, 130 |
+| ![S0047](swatches/previews/S0047.jpg) | [S0047](swatches/index.html#S0047) | vertical rib knit | `86793` surface, `86770` normal, `86906` secondary | 50, 100, 80 |
+| ![S0017](swatches/previews/S0017.jpg) | [S0017](swatches/index.html#S0017) | navy fabric | `85248` normal, `85249` colour, `85247` secondary | 10, 15, 20 |
+| ![S0039](swatches/previews/S0039.jpg) | [S0039](swatches/index.html#S0039) | light blue fabric | `85323` surface, `85324` normal, `85325` colour, `85326` secondary | 30, 10, 20 |
+| ![S0031](swatches/previews/S0031.jpg) | [S0031](swatches/index.html#S0031) | dark olive fabric, cloudy mask | `85148` surface, `85106` normal, `145342` colour | 10, 15, 50 |
+| ![S0005](swatches/previews/S0005.jpg) | [S0005](swatches/index.html#S0005) | grey-brown grunge fabric set (colour, normal, mask) | `83592` surface, `84985` normal, `83597` colour | 10, 20, 5 |
+
+#### Other surfaces
+
+| Preview | Set | Looks like | Texture ids | Usual tiling |
+|---|---|---|---|---|
+| ![S0009](swatches/previews/S0009.jpg) | [S0009](swatches/index.html#S0009) | light material with fine cracks. **Seen in game:** At tiling 10 on large plates it reads as concrete. | `83607` surface, `83604` normal, `83606` colour | 20, 10, 15 |
+| ![S0035](swatches/previews/S0035.jpg) | [S0035](swatches/index.html#S0035) | grey speckled material | `85087` surface, `85060` normal, `85140` colour, `85019` secondary | 20, 15, 10 |
+| ![S0048](swatches/previews/S0048.jpg) | [S0048](swatches/index.html#S0048) | rust-orange worn leather/metal | `84945` surface, `84968` normal, `84948` colour | 20, 10, 11 |
+| ![S0024](swatches/previews/S0024.jpg) | [S0024](swatches/index.html#S0024) | colour variation, brown | `86564` surface, `86595` normal, `86597` colour, `86665` secondary | 10, 20, 15 |
+
+#### Detail normals, wear and dirt
+
+| Preview | Set | Looks like | Texture ids | Usual tiling |
+|---|---|---|---|---|
+| ![S0001](swatches/previews/S0001.jpg) | [S0001](swatches/index.html#S0001) | generic micro normal (near flat), used everywhere | `84981` detail normal | 10, 20, 30 |
+| ![S0003](swatches/previews/S0003.jpg) | [S0003](swatches/index.html#S0003) | subtle generic normal | `80015` normal | 10, 20, 15 |
+| ![S0044](swatches/previews/S0044.jpg) | [S0044](swatches/index.html#S0044) | fine detail normal | `83529` surface, `83395` normal | 50, 30, 5 |
+| ![S0004](swatches/previews/S0004.jpg) | [S0004](swatches/index.html#S0004) | scratches + dirt mask | `81641` mask | 10, 15, 20 |
+| ![S0010](swatches/previews/S0010.jpg) | [S0010](swatches/index.html#S0010) | scratched/worn mask | `81818` mask | 10, 15, 20 |
+| ![S0020](swatches/previews/S0020.jpg) | [S0020](swatches/index.html#S0020) | fine scratches mask | `83549` mask | 10, 15, 5 |
+| ![S0002](swatches/previews/S0002.jpg) | [S0002](swatches/index.html#S0002) | grunge / variation mask | `80004` surface | 10, 20, 15 |
+| ![S0007](swatches/previews/S0007.jpg) | [S0007](swatches/index.html#S0007) | soft cloudy variation mask | `83515` surface | 10, 20, 30 |
+| ![S0008](swatches/previews/S0008.jpg) | [S0008](swatches/index.html#S0008) | blotchy variation mask | `81628` mask | 5, 10, 3 |
+| ![S0023](swatches/previews/S0023.jpg) | [S0023](swatches/index.html#S0023) | heavy grunge mask | `145338` mask | 5, 10, 12 |
+| ![S0026](swatches/previews/S0026.jpg) | [S0026](swatches/index.html#S0026) | grunge mask | `145341` mask | 5, 10, 15 |
+The previews are our own renders of the tiles on a ball, always at the same scale. The game's texture files are not part of this repository; export them from your own copy of the game by id.
+
 ## 20. Object, model, DNADB, and type 13 (`types 11–13`)
 
 ### 20.1 Type 11 Object

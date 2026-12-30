@@ -33,6 +33,13 @@ def inline(text: str) -> str:
         r'<a href="\1" target="_blank" rel="noopener">\1</a>',
         t,
     )
+    # Images and links into swatches/ only; the character sets keep quotes and tags out of the attributes.
+    t = re.sub(
+        r"!\[([\w ,.-]*)\]\((swatches/previews/S\d{4}\.jpg)\)",
+        r'<img class="swatch" loading="lazy" width="128" height="128" src="\2" alt="\1">',
+        t,
+    )
+    t = re.sub(r"\[([\w ,.-]+)\]\((swatches/[\w./-]*(?:#S\d{4})?)\)", r'<a href="\2">\1</a>', t)
     t = re.sub(
         r"\x00(\d+)\x00", lambda m: "<code>" + esc(codes[int(m.group(1))]) + "</code>", t
     )
@@ -336,6 +343,7 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb, var(--bg) 42%, transpa
 .part-banner:first-of-type{margin-top:6px}
 .part-eyebrow{display:inline-block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.82;font-weight:700;margin-bottom:4px}
 .part-banner h1{margin:0;font-size:1.75rem;letter-spacing:-.01em;color:#fff}
+img.swatch{width:128px;height:128px;max-width:none;border-radius:8px;display:block}
 hr{border:0;border-top:1px solid var(--line);margin:26px 0}
 main footer{margin-top:22px;max-width:980px;color:var(--muted);font-size:12.5px;line-height:1.6;display:flex;flex-wrap:wrap;gap:8px 18px}
 
