@@ -29,7 +29,7 @@ def inline(text: str) -> str:
     t = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", t)
     t = re.sub(r"(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])", r"<em>\1</em>", t)
     t = re.sub(
-        r"(https?://[^\s<)]+)",
+        r"(https?://[^\s<>)\"'\x00]+)",  # stop at quotes and code placeholders: this goes into href="..."
         r'<a href="\1" target="_blank" rel="noopener">\1</a>',
         t,
     )
@@ -93,7 +93,7 @@ def render(md: str):
                 buf.append(lines[i])
                 i += 1
             i += 1
-            cls = f' class="language-{esc(lang)}"' if lang else ""
+            cls = f' class="language-{html.escape(lang)}"' if lang else ""
             body.append(f"<pre><code{cls}>{esc(chr(10).join(buf))}</code></pre>")
             continue
 
