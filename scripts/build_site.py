@@ -33,6 +33,13 @@ def inline(text: str) -> str:
         r'<a href="\1" target="_blank" rel="noopener">\1</a>',
         t,
     )
+    # Images and links into swatches/ only; the character sets keep quotes and tags out of the attributes.
+    t = re.sub(
+        r"!\[([\w ,.-]*)\]\((swatches/previews/S\d{4}\.jpg)\)",
+        r'<img class="swatch" loading="lazy" width="128" height="128" src="\2" alt="\1">',
+        t,
+    )
+    t = re.sub(r"\[([\w ,.-]+)\]\((swatches/[\w./-]*(?:#S\d{4})?)\)", r'<a href="\2">\1</a>', t)
     t = re.sub(
         r"\x00(\d+)\x00", lambda m: "<code>" + esc(codes[int(m.group(1))]) + "</code>", t
     )
@@ -216,6 +223,7 @@ def build_nav(nav, overview, has_howto: bool) -> str:
         parts.append('<div class="nav-group"><div class="nav-part">Overview</div>')
         for e in overview:
             parts.append(f'<a class="nav-ch" href="#{e["id"]}" data-target="{e["id"]}">{esc(e["label"])}</a>')
+        parts.append('<a class="nav-ch" href="swatches/">Swatch gallery</a>')
         parts.append("</div>")
     for pidx, part in enumerate(nav, 1):
         roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][pidx - 1] if pidx <= 10 else str(pidx)
@@ -336,6 +344,7 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb, var(--bg) 42%, transpa
 .part-banner:first-of-type{margin-top:6px}
 .part-eyebrow{display:inline-block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.82;font-weight:700;margin-bottom:4px}
 .part-banner h1{margin:0;font-size:1.75rem;letter-spacing:-.01em;color:#fff}
+img.swatch{width:128px;height:128px;max-width:none;border-radius:8px;display:block}
 hr{border:0;border-top:1px solid var(--line);margin:26px 0}
 main footer{margin-top:22px;max-width:980px;color:var(--muted);font-size:12.5px;line-height:1.6;display:flex;flex-wrap:wrap;gap:8px 18px}
 
@@ -392,7 +401,7 @@ JS = r"""
   document.querySelectorAll('aside.sidebar a').forEach(function(a){a.addEventListener('click',closeNav);});
 
   // Scroll spy
-  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch'));
+  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch[data-target]'));
   var map={}; links.forEach(function(a){map[a.getAttribute('data-target')]=a;});
   var targets=Object.keys(map).map(function(id){return document.getElementById(id);}).filter(Boolean);
   var activeId=null;
@@ -515,6 +524,7 @@ def main():
   <button class="btn icon-btn" id="menuToggle" aria-label="Open contents">☰</button>
   <a class="brand" href="#top"><span class="mark">A</span><span>Avengers PC Research</span><span class="sub">Complete Compendium</span></a>
   <div class="top-actions">
+    <a class="btn hide-sm" href="swatches/">Swatches</a>
     <a class="btn hide-sm" href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION ↗</a>
     <a class="btn hide-sm" href="AVENGERS_COMPLETE_RESEARCH.md">Markdown</a>
     <button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme">☾</button>
@@ -545,6 +555,7 @@ def main():
   <span><a href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION toolkit ↗</a></span>
   <span><a href="https://github.com/HiBlakkes/Avengers-PC-Research" target="_blank" rel="noopener">Source on GitHub ↗</a></span>
   <span><a href="AVENGERS_COMPLETE_RESEARCH.md">Markdown version</a></span>
+  <span><a href="swatches/">Swatch gallery</a></span>
 </footer>
 </main>
 <button id="toTop" aria-label="Back to top">↑</button>

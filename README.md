@@ -4,10 +4,13 @@ Complete, self-contained technical reference for *Marvel's Avengers* PC data: ar
 
 **Read the compendium:** https://hiblakkes.github.io/Avengers-PC-Research/
 
+**Browse the swatch gallery:** https://hiblakkes.github.io/Avengers-PC-Research/swatches/
+
 ## Contents
 
 - `index.html` — the published site (single page, built from the Markdown below).
 - `AVENGERS_COMPLETE_RESEARCH.md` — the same compendium as Markdown (53 chapters in five parts).
+- `swatches/` — gallery of 868 shared suit textures ("swatches") with preview renders, ids and tiling; how to use them is in chapter 19. `scripts/build_swatches.py` rebuilds its page from `swatches.json`.
 - `scripts/build_site.py` — rebuilds `index.html` from the Markdown:
 
 ```bash
