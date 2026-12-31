@@ -149,6 +149,7 @@ main footer{margin-top:22px;max-width:980px;color:var(--muted);font-size:12.5px;
   <button class="btn icon-btn" id="menuToggle" aria-label="Open contents">☰</button>
   <a class="brand" href="#top"><span class="mark">A</span><span>Avengers PC Research</span><span class="sub">Complete Compendium</span></a>
   <div class="top-actions">
+    <a class="btn hide-sm" href="swatches/">Swatches</a>
     <a class="btn hide-sm" href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION ↗</a>
     <a class="btn hide-sm" href="AVENGERS_COMPLETE_RESEARCH.md">Markdown</a>
     <button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme">☾</button>
@@ -166,6 +167,7 @@ main footer{margin-top:22px;max-width:980px;color:var(--muted);font-size:12.5px;
   <nav class="nav" aria-label="Contents">
 <div class="nav-group"><div class="nav-part">Overview</div>
 <a class="nav-ch" href="#how-to-read-this-document" data-target="how-to-read-this-document">How to read this document</a>
+<a class="nav-ch" href="swatches/">Swatch gallery</a>
 </div>
 <div class="nav-group"><a class="nav-part" href="#part-part-i-foundations"><span class="part-roman">I</span>Foundations</a>
 <a class="nav-ch" href="#ch-1" data-target="ch-1"><span class="n">1</span><span>What this project is and what it covers</span></a>
@@ -862,6 +864,7 @@ Move selection (one move):
   <span><a href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION toolkit ↗</a></span>
   <span><a href="https://github.com/HiBlakkes/Avengers-PC-Research" target="_blank" rel="noopener">Source on GitHub ↗</a></span>
   <span><a href="AVENGERS_COMPLETE_RESEARCH.md">Markdown version</a></span>
+  <span><a href="swatches/">Swatch gallery</a></span>
 </footer>
 </main>
 <button id="toTop" aria-label="Back to top">↑</button>
@@ -889,7 +892,7 @@ Move selection (one move):
   document.querySelectorAll('aside.sidebar a').forEach(function(a){a.addEventListener('click',closeNav);});
 
   // Scroll spy
-  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch'));
+  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch[data-target]'));
   var map={}; links.forEach(function(a){map[a.getAttribute('data-target')]=a;});
   var targets=Object.keys(map).map(function(id){return document.getElementById(id);}).filter(Boolean);
   var activeId=null;

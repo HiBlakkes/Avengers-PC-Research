@@ -4,6 +4,8 @@ Complete, self-contained technical reference for *Marvel's Avengers* PC data: ar
 
 **Read the compendium:** https://hiblakkes.github.io/Avengers-PC-Research/
 
+**Browse the swatch gallery:** https://hiblakkes.github.io/Avengers-PC-Research/swatches/
+
 ## Contents
 
 - `index.html` — the published site (single page, built from the Markdown below).

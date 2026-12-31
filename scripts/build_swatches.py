@@ -12,9 +12,21 @@ OUT_PATH = ROOT / "swatches" / "index.html"
 
 HEAD = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Swatch gallery — Marvel's Avengers PC Research</title><style>
+<title>Swatch gallery — Marvel's Avengers PC Research</title>
+<meta name="description" content="868 shared suit texture sets from Marvel's Avengers on PC, with previews, texture ids and tiling.">
+<meta property="og:title" content="Swatch gallery — Marvel's Avengers PC Research">
+<meta property="og:description" content="868 shared suit texture sets with previews, texture ids and tiling.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b3202e'/%3E%3Ctext x='32' y='44' font-family='Arial,sans-serif' font-size='34' font-weight='800' fill='%23fff' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('av-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
 :root{color-scheme:light dark;--bg:light-dark(#f7f8fa,#10141c);--panel:light-dark(#fff,#161c27);--ink:light-dark(#1c2330,#e6e9f0);
 --muted:light-dark(#5b6678,#9aa6b8);--line:light-dark(#e2e6ee,#273244);--accent:light-dark(#b3202e,#ff6b78)}
+html[data-theme="light"]{color-scheme:light}html[data-theme="dark"]{color-scheme:dark}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--ink);text-decoration:none;margin-right:auto}
+.mark{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#b3202e,#5b0d16);color:#fff;display:grid;place-items:center;font-size:13px}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 10px;font:600 13px/1.2 system-ui,sans-serif;text-decoration:none;cursor:pointer}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 a{color:var(--accent)}header{padding:20px 20px 4px;max-width:900px}h1{margin:0 0 6px;font-size:1.5rem}header p{margin:6px 0;color:var(--muted)}
 .bar{position:sticky;top:0;z-index:2;background:var(--panel);border-block:1px solid var(--line);padding:10px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -31,12 +43,15 @@ summary{cursor:pointer}li{overflow-wrap:anywhere;margin:5px 0}ul{padding-left:18
 """
 
 SCRIPT = """<script>
-(function(){var q=document.getElementById('q'),lo=document.getElementById('lo'),n=document.getElementById('n'),
+(function(){var q=document.getElementById('q'),lo=document.getElementById('lo'),n=document.getElementById('n'),h=document.documentElement,
 all=[].slice.call(document.querySelectorAll('article'));
 function f(){var w=q.value.toLowerCase().split(/\\s+/).filter(Boolean),c=0;
 all.forEach(function(a){if(!a._t)a._t=a.textContent.toLowerCase();
 var ok=(!lo.checked||a.hasAttribute('data-l'))&&w.every(function(x){return a._t.indexOf(x)>=0;});a.hidden=!ok;if(ok)c++;});
 n.textContent=c+' of '+all.length+' sets';}
+document.getElementById('theme').addEventListener('click',function(){
+var d=h.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),x=d==='dark'?'light':'dark';
+h.setAttribute('data-theme',x);try{localStorage.setItem('av-theme',x);}catch(e){}});
 q.addEventListener('input',f);lo.addEventListener('change',f);
 window.addEventListener('hashchange',function(){q.value='';lo.checked=false;f();var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();});f();})();
 </script></body></html>
@@ -76,9 +91,11 @@ def main() -> None:
     sets = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     page = [
         HEAD,
+        '<nav class="top" aria-label="Site"><a class="brand" href="../"><span class="mark">A</span>Avengers PC Research</a>'
+        '<a class="btn" href="../">Compendium</a><button class="btn" id="theme" type="button">Light / dark</button></nav>'
         "<header><h1>Swatch gallery</h1>"
         "<p>Shared tiling textures that hero suit materials are built from. How to use them: "
-        '<a href="../index.html#ch-19-3">compendium §19.3</a>. Data: <a href="swatches.json">swatches.json</a>.</p>'
+        '<a href="../#ch-19-3">compendium §19.3</a>. Data: <a href="swatches.json">swatches.json</a>.</p>'
         "<p>Each ball is our own render of the set's tiles, always at the same scale. It shows the texture, not the final "
         "colour, shine or size in game. A grey ball usually means the set has no colour tile. Descriptions come from looking "
         "at the tiles, unless a card says “Seen in game”.</p></header>",

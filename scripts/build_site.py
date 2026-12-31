@@ -223,6 +223,7 @@ def build_nav(nav, overview, has_howto: bool) -> str:
         parts.append('<div class="nav-group"><div class="nav-part">Overview</div>')
         for e in overview:
             parts.append(f'<a class="nav-ch" href="#{e["id"]}" data-target="{e["id"]}">{esc(e["label"])}</a>')
+        parts.append('<a class="nav-ch" href="swatches/">Swatch gallery</a>')
         parts.append("</div>")
     for pidx, part in enumerate(nav, 1):
         roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][pidx - 1] if pidx <= 10 else str(pidx)
@@ -400,7 +401,7 @@ JS = r"""
   document.querySelectorAll('aside.sidebar a').forEach(function(a){a.addEventListener('click',closeNav);});
 
   // Scroll spy
-  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch'));
+  var links=Array.prototype.slice.call(document.querySelectorAll('a.nav-ch[data-target]'));
   var map={}; links.forEach(function(a){map[a.getAttribute('data-target')]=a;});
   var targets=Object.keys(map).map(function(id){return document.getElementById(id);}).filter(Boolean);
   var activeId=null;
@@ -523,6 +524,7 @@ def main():
   <button class="btn icon-btn" id="menuToggle" aria-label="Open contents">☰</button>
   <a class="brand" href="#top"><span class="mark">A</span><span>Avengers PC Research</span><span class="sub">Complete Compendium</span></a>
   <div class="top-actions">
+    <a class="btn hide-sm" href="swatches/">Swatches</a>
     <a class="btn hide-sm" href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION ↗</a>
     <a class="btn hide-sm" href="AVENGERS_COMPLETE_RESEARCH.md">Markdown</a>
     <button class="btn icon-btn" id="themeToggle" aria-label="Toggle theme">☾</button>
@@ -553,6 +555,7 @@ def main():
   <span><a href="https://github.com/HiBlakkes/VISION" target="_blank" rel="noopener">VISION toolkit ↗</a></span>
   <span><a href="https://github.com/HiBlakkes/Avengers-PC-Research" target="_blank" rel="noopener">Source on GitHub ↗</a></span>
   <span><a href="AVENGERS_COMPLETE_RESEARCH.md">Markdown version</a></span>
+  <span><a href="swatches/">Swatch gallery</a></span>
 </footer>
 </main>
 <button id="toTop" aria-label="Back to top">↑</button>
