@@ -69,3 +69,13 @@ This is not a full review: only the points below were checked. A section missing
 - Build: Steam 2.8.2
 - Date: 2026-12-30
 - Disproved by: A length with a known real-world size that does not fit centimetres
+
+### C-007: The size in a section entry does not count the relocation table
+- Where: §9.2
+- Compendium says: Section size (raw resource payload size, body + refs)
+- Finding: `+0x00` of a section entry is the size of the body alone. The relocation table's size is kept apart in `+0x10`, as the text below the table says. Writing the sum into `+0x00` makes the loader wait for bytes that never come; our game then crashed when the waiting part was cancelled.
+- Label: FACT
+- Evidence: Shipped bytes: for 663 sections of types 7, 10 and 12 that have a relocation table, in four main menu DRMs, `+0x00` plus the size from `+0x10` equals the unpacked length every time. Crash logs of 2026-12-30: the cancelled part was a model header with the wrong sum in three of three dumps, and the crash was gone with the sizes corrected.
+- Build: Steam 2.8.2
+- Date: 2027-01-01
+- Disproved by: A shipped section with a relocation table whose `+0x00` equals the full unpacked length

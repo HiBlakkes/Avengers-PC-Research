@@ -11,11 +11,11 @@ Entry format and labels: [CLAUDE.md](../CLAUDE.md). Addresses are RVAs. By KMHTe
 - Date: 2026-12-31
 - Disproved by: A build with the table present that still flips between black and pink
 
-### F-024: Kate's strand points are also stored twice, but a mismatch did not stretch them
+### F-024: Kate's strand points are stored twice as well, and moving one copy alone bends the tips
 - Where: F-005
-- Finding: The storage in F-005 holds for a second hero: Kate's long hair keeps its 414 strand points in physics DTP `7:3725019` and again in skeleton DTP `7:3725016`, and they match exactly. An add-on ponytail moved only the physics copy, by 3 to 20 cm, and swung without zigzags. So a mismatch of that size may be harmless, and the stretching in F-005 may need a larger one or other coefficients.
-- Label: HYPOTHESIS
-- Evidence: Shipped bytes for the match. For the ponytail, one hero and one clip of 2026-12-30: about 37 cm long by eye, against 38 cm in the file.
+- Finding: F-005 holds for a second hero. Kate's long hair keeps its 414 strand points in physics DTP `7:3725019` and again in skeleton DTP `7:3725016`, and they match exactly. Braids on an add-on hero with only the physics copy moved had their tips kicked about 17 units to one side. With the skeleton records moved too, they hang straight. A ponytail with a mismatch of 3 to 20 units did not zigzag, but it came out longer than designed. So move both copies, also when the change is small.
+- Label: LIVE TRACE
+- Evidence: Shipped bytes for the match. Screenshots of 2026-12-30: the kick was where a calculation from the old skeleton points puts it, and it was gone with both copies moved, seen from the front. One hero.
 - Build: Steam 2.8.2
-- Date: 2026-12-31
-- Disproved by: The same ponytail stretching in a longer test
+- Date: 2026-12-30
+- Disproved by: Braids with only the physics copy moved that hang straight
